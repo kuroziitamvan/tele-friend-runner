@@ -14,7 +14,147 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      am_accounts: {
+        Row: {
+          created_at: string
+          email: string
+          id: number
+          login_url: string
+          sent_at: string | null
+          sent_to_chat_id: number | null
+          sent_to_username: string | null
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id?: number
+          login_url: string
+          sent_at?: string | null
+          sent_to_chat_id?: number | null
+          sent_to_username?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: number
+          login_url?: string
+          sent_at?: string | null
+          sent_to_chat_id?: number | null
+          sent_to_username?: string | null
+        }
+        Relationships: []
+      }
+      bot_owners: {
+        Row: {
+          added_at: string
+          user_id: number
+        }
+        Insert: {
+          added_at?: string
+          user_id: number
+        }
+        Update: {
+          added_at?: string
+          user_id?: number
+        }
+        Relationships: []
+      }
+      bot_sellers: {
+        Row: {
+          added_at: string
+          added_by: number | null
+          user_id: number
+          username: string | null
+        }
+        Insert: {
+          added_at?: string
+          added_by?: number | null
+          user_id: number
+          username?: string | null
+        }
+        Update: {
+          added_at?: string
+          added_by?: number | null
+          user_id?: number
+          username?: string | null
+        }
+        Relationships: []
+      }
+      bot_users: {
+        Row: {
+          chat_id: number
+          created_at: string
+          first_name: string | null
+          username: string | null
+        }
+        Insert: {
+          chat_id: number
+          created_at?: string
+          first_name?: string | null
+          username?: string | null
+        }
+        Update: {
+          chat_id?: number
+          created_at?: string
+          first_name?: string | null
+          username?: string | null
+        }
+        Relationships: []
+      }
+      seller_abuse_log: {
+        Row: {
+          already_used: number
+          attempted: number
+          command: string
+          created_at: string
+          id: number
+          limit_per_day: number
+          seller_id: number
+          seller_username: string | null
+        }
+        Insert: {
+          already_used: number
+          attempted: number
+          command: string
+          created_at?: string
+          id?: number
+          limit_per_day: number
+          seller_id: number
+          seller_username?: string | null
+        }
+        Update: {
+          already_used?: number
+          attempted?: number
+          command?: string
+          created_at?: string
+          id?: number
+          limit_per_day?: number
+          seller_id?: number
+          seller_username?: string | null
+        }
+        Relationships: []
+      }
+      seller_daily_usage: {
+        Row: {
+          count: number
+          seller_id: number
+          updated_at: string
+          usage_date: string
+        }
+        Insert: {
+          count?: number
+          seller_id: number
+          updated_at?: string
+          usage_date?: string
+        }
+        Update: {
+          count?: number
+          seller_id?: number
+          updated_at?: string
+          usage_date?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
