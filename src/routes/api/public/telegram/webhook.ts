@@ -1,0 +1,549 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { createClient } from '@supabase/supabase-js';
+import { createHash, timingSafeEqual } from 'crypto';
+
+const GATEWAY_URL = 'https://connector-gateway.lovable.dev/telegram';
+
+function deriveSecret(apiKey: string): string {
+  return createHash('sha256').update(`telegram-webhook:${apiKey}`).digest('base64url');
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const A = Buffer.from(a);
+  const B = Buffer.from(b);
+  return A.length === B.length && timingSafeEqual(A, B);
+}
+
+let _sb: any = null;
+function sb(): any {
+  if (!_sb) {
+    _sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return _sb;
+}
+
+async function tg(method: string, body: unknown) {
+  const res = await fetch(`${GATEWAY_URL}/${method}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.LOVABLE_API_KEY}`,
+      'X-Connection-Api-Key': process.env.TELEGRAM_API_KEY!,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  if (!res.ok) console.error(`Telegram ${method} failed [${res.status}]:`, text);
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { ok: false, raw: text };
+  }
+}
+
+async function sendMessage(chatId: number, text: string, extra: Record<string, unknown> = {}) {
+  return tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', ...extra });
+}
+
+async function sendPhoto(chatId: number, photo: string, caption: string, extra: Record<string, unknown> = {}) {
+  return tg('sendPhoto', { chat_id: chatId, photo, caption, parse_mode: 'HTML', ...extra });
+}
+
+
+async function isOwner(userId: number): Promise<boolean> {
+  const { data } = await sb().from('bot_owners').select('user_id').eq('user_id', userId).maybeSingle();
+  return !!data;
+}
+async function isSeller(userId: number): Promise<boolean> {
+  const { data } = await sb().from('bot_sellers').select('user_id').eq('user_id', userId).maybeSingle();
+  return !!data;
+}
+
+const SELLER_DAILY_LIMIT = 10;
+
+function todayJakarta(): string {
+  // YYYY-MM-DD in Asia/Jakarta
+  const now = new Date();
+  const jkt = new Date(now.getTime() + (7 * 60 - now.getTimezoneOffset()) * 60000);
+  return jkt.toISOString().slice(0, 10);
+}
+
+async function getSellerUsedToday(sellerId: number): Promise<number> {
+  const { data } = await sb()
+    .from('seller_daily_usage')
+    .select('count')
+    .eq('seller_id', sellerId)
+    .eq('usage_date', todayJakarta())
+    .maybeSingle();
+  return (data?.count as number | undefined) ?? 0;
+}
+
+async function addSellerUsage(sellerId: number, add: number): Promise<void> {
+  if (add <= 0) return;
+  const date = todayJakarta();
+  const current = await getSellerUsedToday(sellerId);
+  await sb()
+    .from('seller_daily_usage')
+    .upsert(
+      { seller_id: sellerId, usage_date: date, count: current + add, updated_at: new Date().toISOString() },
+      { onConflict: 'seller_id,usage_date' },
+    );
+}
+
+async function reportAbuseToOwners(entry: {
+  seller_id: number;
+  seller_username: string | null;
+  attempted: number;
+  already_used: number;
+  command: string;
+}) {
+  await sb().from('seller_abuse_log').insert({
+    seller_id: entry.seller_id,
+    seller_username: entry.seller_username,
+    attempted: entry.attempted,
+    already_used: entry.already_used,
+    limit_per_day: SELLER_DAILY_LIMIT,
+    command: entry.command,
+  });
+  const { data: owners } = await sb().from('bot_owners').select('user_id');
+  const teks =
+    `🚨 <b>Seller Melewati Limit</b>\n\n` +
+    `Seller: ${entry.seller_username ? '@' + entry.seller_username : ''} <code>${entry.seller_id}</code>\n` +
+    `Command: <code>${entry.command}</code>\n` +
+    `Diminta: <b>${entry.attempted}</b>\n` +
+    `Terpakai hari ini: <b>${entry.already_used}/${SELLER_DAILY_LIMIT}</b>\n` +
+    `Waktu: ${new Date().toISOString()}`;
+  for (const o of (owners ?? []) as Array<{ user_id: number }>) {
+    await sendMessage(o.user_id, teks).catch(() => {});
+  }
+}
+
+function stripCommand(text: string): string {
+  return text.replace(/^\/\S+\s*/, '').trim();
+}
+
+function parseAccounts(text: string): Array<{ email: string; login_url: string }> {
+  const results: Array<{ email: string; login_url: string }> = [];
+  const urlRe = /https?:\/\/\S*generator\.email\/\S+/gi;
+  const emailRe = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+  const urls = text.match(urlRe) ?? [];
+  for (const u of urls) {
+    const cleaned = u.replace(/[),.;]+$/g, '');
+    const m = cleaned.match(emailRe);
+    if (m && m[0]) results.push({ email: m[0].toLowerCase(), login_url: cleaned });
+  }
+  const seen = new Set<string>();
+  return results.filter((r) => (seen.has(r.email) ? false : (seen.add(r.email), true)));
+}
+
+async function sendAccountsTo(
+  targetChatId: number,
+  jumlah: number,
+  targetUsername: string | null,
+): Promise<{ sukses: number; gagal: number; sisa: number; kirim: number }> {
+  const { data: akun } = await sb()
+    .from('am_accounts')
+    .select('id, email, login_url')
+    .is('sent_to_chat_id', null)
+    .order('id', { ascending: true })
+    .limit(jumlah);
+
+  const list = (akun ?? []) as Array<{ id: number; email: string; login_url: string }>;
+  let sukses = 0;
+  let gagal = 0;
+  const idsSent: number[] = [];
+
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    const teks = `🎬 <b>Akun Alight Motion #${i + 1}</b>\n\n📧 Email: <code>${a.email}</code>\n\nKlik tombol di bawah untuk membuka inbox verifikasi.`;
+    const res = await sendMessage(targetChatId, teks, {
+      reply_markup: { inline_keyboard: [[{ text: '🔗 Verifikasi Akun', url: a.login_url }]] },
+    });
+    if (res?.ok) {
+      sukses++;
+      idsSent.push(a.id);
+    } else {
+      gagal++;
+    }
+  }
+
+  if (idsSent.length > 0) {
+    await sb()
+      .from('am_accounts')
+      .update({
+        sent_to_chat_id: targetChatId,
+        sent_to_username: targetUsername,
+        sent_at: new Date().toISOString(),
+      })
+      .in('id', idsSent);
+  }
+
+  const { count: sisa } = await sb()
+    .from('am_accounts')
+    .select('*', { count: 'exact', head: true })
+    .is('sent_to_chat_id', null);
+
+  return { sukses, gagal, sisa: sisa ?? 0, kirim: list.length };
+}
+
+function menuOwner() {
+  return (
+    `📋 <b>Menu Owner</b>\n\n` +
+    `👤 <b>User</b>\n` +
+    `/start — daftar ke bot\n` +
+    `/akun (jumlah) — ambil akun untuk diri sendiri\n\n` +
+    `🛒 <b>Seller & Owner</b>\n` +
+    `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n` +
+    `/listfitur — lihat menu ini\n\n` +
+    `👑 <b>Owner only</b>\n` +
+    `/addakun — tambah stok akun\n` +
+    `/listakun — cek stok\n` +
+    `/addseller (@user atau user_id) — angkat seller\n` +
+    `/removeseller (@user atau user_id) — hapus seller\n` +
+    `/listseller — daftar seller`
+  );
+}
+function menuSeller() {
+  return (
+    `📋 <b>Menu Seller</b>\n\n` +
+    `/start — daftar ke bot\n` +
+    `/akun (jumlah) — ambil akun untuk diri sendiri\n` +
+    `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n` +
+    `/listfitur — lihat menu ini\n\n` +
+    `⚠️ <b>Limit harian seller: ${SELLER_DAILY_LIMIT} akun</b> (reset jam 00:00 WIB). Melewati = warning + laporan ke owner.`
+  );
+}
+function menuUser() {
+  return `📋 <b>Menu</b>\n\n/start — daftar ke bot\n\nHubungi owner untuk mendapatkan akses akun.`;
+}
+
+async function resolveTargetUser(arg: string): Promise<{ chat_id: number; username: string | null } | null> {
+  const cleaned = arg.replace(/^@/, '').trim();
+  if (!cleaned) return null;
+  if (/^\d+$/.test(cleaned)) {
+    const id = parseInt(cleaned, 10);
+    const { data } = await sb().from('bot_users').select('chat_id, username').eq('chat_id', id).maybeSingle();
+    return data ? { chat_id: data.chat_id, username: data.username } : null;
+  }
+  const { data } = await sb().from('bot_users').select('chat_id, username').ilike('username', cleaned).maybeSingle();
+  return data ? { chat_id: data.chat_id, username: data.username } : null;
+}
+
+async function handleUpdate(update: any) {
+  const msg = update.message ?? update.edited_message;
+  if (!msg || !msg.chat?.id) return;
+
+  const chatId = msg.chat.id as number;
+  const from = msg.from ?? {};
+  const userId = from.id as number;
+  const username = (from.username as string | undefined) ?? null;
+  const firstName = (from.first_name as string | undefined) ?? null;
+  const text = (msg.text as string | undefined) ?? '';
+
+  await sb()
+    .from('bot_users')
+    .upsert({ chat_id: chatId, username, first_name: firstName }, { onConflict: 'chat_id' });
+
+  if (!text.startsWith('/')) return;
+
+  const cmd = text.split(/\s|@/)[0].toLowerCase();
+  const owner = await isOwner(userId);
+  const seller = owner || (await isSeller(userId));
+
+  if (cmd === '/start') {
+    const role = owner ? '👑 Owner' : seller ? '🛒 Seller' : '👤 User';
+    const hint = owner || seller
+      ? `\n\nKetik /listfitur untuk melihat perintah yang tersedia.`
+      : `\n\nHubungi owner untuk mendapatkan akses akun.`;
+    const caption =
+      `Halo ${firstName ?? 'kak'}! 👋\n\n<b>Bot Alight Motion</b> siap.\n\n` +
+      `Role: <b>${role}</b>\nUser ID: <code>${userId}</code>\n` +
+      `Username: <b>${username ? '@' + username : '(belum set — wajib set username Telegram!)'}</b>` +
+      hint;
+    const reply_markup = {
+      inline_keyboard: [[{ text: '👑 Owner: @jeperiy', url: 'https://t.me/jeperiy' }]],
+    };
+    const photoRes = await sendPhoto(
+      chatId,
+      'https://epsteinfiles.zelind4t.workers.dev/uploads/c44891.jpg',
+      caption,
+      { reply_markup },
+    );
+    if (!photoRes?.ok) {
+      await sendMessage(chatId, caption, { reply_markup });
+    }
+    return;
+  }
+
+  if (cmd === '/listfitur' || cmd === '/help' || cmd === '/menu') {
+    if (!seller) {
+      // user biasa: fitur list tidak muncul, diam saja seperti command tidak dikenal
+      return;
+    }
+    const menu = owner ? menuOwner() : menuSeller();
+    await sendMessage(chatId, menu);
+    return;
+
+  }
+
+  // ==== /akun (jumlah) : owner + seller, kirim ke diri sendiri ====
+  if (cmd === '/akun') {
+    if (!seller) {
+      await sendMessage(chatId, '❌ Fitur ini khusus owner & seller.');
+      return;
+    }
+    const args = stripCommand(text).split(/\s+/).filter(Boolean);
+    const jumlah = parseInt(args[0] ?? '1', 10);
+    if (!Number.isFinite(jumlah) || jumlah <= 0 || jumlah > 100) {
+      await sendMessage(chatId, '⚠️ Format: <code>/akun (jumlah)</code> — misal <code>/akun 3</code> (1-100).');
+      return;
+    }
+    // seller limit (owner bebas)
+    if (!owner) {
+      const used = await getSellerUsedToday(userId);
+      const sisaLimit = SELLER_DAILY_LIMIT - used;
+      if (sisaLimit <= 0) {
+        await sendMessage(
+          chatId,
+          `⚠️ <b>Limit harian tercapai</b>\nKamu sudah mengambil <b>${used}/${SELLER_DAILY_LIMIT}</b> akun hari ini. Coba lagi besok.`,
+        );
+        await reportAbuseToOwners({ seller_id: userId, seller_username: username, attempted: jumlah, already_used: used, command: `/akun ${jumlah}` });
+        return;
+      }
+      if (jumlah > sisaLimit) {
+        await sendMessage(
+          chatId,
+          `🚫 Melewati limit harian!\nSisa jatah kamu hari ini: <b>${sisaLimit}</b> akun (dari ${SELLER_DAILY_LIMIT}).\nLaporan otomatis dikirim ke owner.`,
+        );
+        await reportAbuseToOwners({ seller_id: userId, seller_username: username, attempted: jumlah, already_used: used, command: `/akun ${jumlah}` });
+        return;
+      }
+    }
+    const r = await sendAccountsTo(chatId, jumlah, username);
+    if (r.kirim === 0) {
+      await sendMessage(chatId, '⚠️ Stok akun habis.');
+      return;
+    }
+    if (r.kirim < jumlah) {
+      await sendMessage(chatId, `⚠️ Stok tersisa hanya ${r.kirim}, dikirim semuanya.`);
+    }
+    if (!owner) await addSellerUsage(userId, r.sukses);
+    const usedNow = owner ? null : await getSellerUsedToday(userId);
+    await sendMessage(
+      chatId,
+      `✅ Terkirim <b>${r.sukses}</b> akun.${r.gagal ? `\n❌ Gagal: ${r.gagal}` : ''}\n📦 Sisa stok: <b>${r.sisa}</b>.` +
+        (owner ? '' : `\n📊 Limit harian: <b>${usedNow}/${SELLER_DAILY_LIMIT}</b>`),
+    );
+    return;
+  }
+
+
+  // ==== /kirimakun (jumlah) (@user) : owner + seller ====
+  if (cmd === '/kirimakun') {
+    if (!seller) {
+      await sendMessage(chatId, '❌ Fitur ini khusus owner & seller.');
+      return;
+    }
+    const args = stripCommand(text).split(/\s+/).filter(Boolean);
+    if (args.length < 2) {
+      await sendMessage(chatId, 'Format: <code>/kirimakun (jumlah) (@username)</code>\nContoh: <code>/kirimakun 3 @budi</code>');
+      return;
+    }
+    const jumlah = parseInt(args[0], 10);
+    const target = args[1];
+    if (!Number.isFinite(jumlah) || jumlah <= 0 || jumlah > 100) {
+      await sendMessage(chatId, '⚠️ Jumlah tidak valid (1-100).');
+      return;
+    }
+    const t = await resolveTargetUser(target);
+    if (!t) {
+      await sendMessage(chatId, `❌ User <b>${target}</b> belum pernah /start ke bot.`);
+      return;
+    }
+    // seller limit (owner bebas)
+    if (!owner) {
+      const used = await getSellerUsedToday(userId);
+      const sisaLimit = SELLER_DAILY_LIMIT - used;
+      if (sisaLimit <= 0) {
+        await sendMessage(chatId, `⚠️ <b>Limit harian tercapai</b> (${used}/${SELLER_DAILY_LIMIT}). Coba lagi besok.`);
+        await reportAbuseToOwners({ seller_id: userId, seller_username: username, attempted: jumlah, already_used: used, command: `/kirimakun ${jumlah} ${target}` });
+        return;
+      }
+      if (jumlah > sisaLimit) {
+        await sendMessage(
+          chatId,
+          `🚫 Melewati limit harian!\nSisa jatah kamu hari ini: <b>${sisaLimit}</b> akun (dari ${SELLER_DAILY_LIMIT}).\nLaporan otomatis dikirim ke owner.`,
+        );
+        await reportAbuseToOwners({ seller_id: userId, seller_username: username, attempted: jumlah, already_used: used, command: `/kirimakun ${jumlah} ${target}` });
+        return;
+      }
+    }
+    const r = await sendAccountsTo(t.chat_id, jumlah, t.username);
+    if (r.kirim === 0) {
+      await sendMessage(chatId, '⚠️ Stok akun habis.');
+      return;
+    }
+    if (r.kirim < jumlah) {
+      await sendMessage(chatId, `⚠️ Stok tersisa hanya ${r.kirim}, akan dikirim semuanya.`);
+    }
+    if (!owner) await addSellerUsage(userId, r.sukses);
+    const usedNow = owner ? null : await getSellerUsedToday(userId);
+    await sendMessage(
+      chatId,
+      `✅ Terkirim <b>${r.sukses}</b> akun ke ${t.username ? '@' + t.username : t.chat_id}${r.gagal ? `\n❌ Gagal: ${r.gagal}` : ''}\n\n📦 Sisa stok: <b>${r.sisa}</b> akun.` +
+        (owner ? '' : `\n📊 Limit harian: <b>${usedNow}/${SELLER_DAILY_LIMIT}</b>`),
+    );
+    return;
+  }
+
+  // ==== Owner-only commands ====
+  if (cmd === '/addakun') {
+    if (!owner) {
+      await sendMessage(chatId, '❌ Hanya owner yang bisa menambah akun.');
+      return;
+    }
+    const payload = stripCommand(text);
+    if (!payload) {
+      await sendMessage(
+        chatId,
+        'Kirim format:\n<code>/addakun\n1. email@x.com\nakses login: https://generator.email/email@x.com</code>\n\nBisa banyak akun sekaligus.',
+      );
+      return;
+    }
+    const parsed = parseAccounts(payload);
+    if (parsed.length === 0) {
+      await sendMessage(chatId, '⚠️ Tidak ada pasangan email + link generator.email yang terbaca.');
+      return;
+    }
+    const { data, error } = await sb()
+      .from('am_accounts')
+      .upsert(parsed, { onConflict: 'email', ignoreDuplicates: true })
+      .select('email');
+    if (error) {
+      await sendMessage(chatId, `❌ Gagal simpan: ${error.message}`);
+      return;
+    }
+    const added = data?.length ?? 0;
+    const dup = parsed.length - added;
+    await sendMessage(
+      chatId,
+      `✅ Berhasil menambah <b>${added}</b> akun baru.${dup > 0 ? `\nDuplikat dilewati: ${dup}` : ''}`,
+    );
+    return;
+  }
+
+  if (cmd === '/listakun') {
+    if (!owner) {
+      await sendMessage(chatId, '❌ Hanya owner.');
+      return;
+    }
+    const { count: total } = await sb().from('am_accounts').select('*', { count: 'exact', head: true });
+    const { count: sisa } = await sb().from('am_accounts').select('*', { count: 'exact', head: true }).is('sent_to_chat_id', null);
+    const { count: terpakai } = await sb().from('am_accounts').select('*', { count: 'exact', head: true }).not('sent_to_chat_id', 'is', null);
+    const { data: preview } = await sb()
+      .from('am_accounts')
+      .select('email')
+      .is('sent_to_chat_id', null)
+      .order('id', { ascending: true })
+      .limit(10);
+    const list = (preview ?? []).map((r: any, i: number) => `${i + 1}. <code>${r.email}</code>`).join('\n');
+    await sendMessage(
+      chatId,
+      `📊 <b>Stok Akun</b>\n\nTotal: ${total ?? 0}\nSisa: <b>${sisa ?? 0}</b>\nTerpakai: ${terpakai ?? 0}\n\n${list ? `10 berikutnya:\n${list}` : 'Stok kosong.'}`,
+    );
+    return;
+  }
+
+  if (cmd === '/addseller') {
+    if (!owner) {
+      await sendMessage(chatId, '❌ Hanya owner.');
+      return;
+    }
+    const arg = stripCommand(text).split(/\s+/)[0];
+    if (!arg) {
+      await sendMessage(chatId, 'Format: <code>/addseller @username</code> atau <code>/addseller 123456789</code>');
+      return;
+    }
+    const t = await resolveTargetUser(arg);
+    if (!t) {
+      await sendMessage(chatId, `❌ User <b>${arg}</b> belum /start ke bot. Kalau pakai user_id, dia tetap wajib /start dulu.`);
+      return;
+    }
+    const { error } = await sb()
+      .from('bot_sellers')
+      .upsert({ user_id: t.chat_id, username: t.username, added_by: userId }, { onConflict: 'user_id' });
+    if (error) {
+      await sendMessage(chatId, `❌ Error: ${error.message}`);
+      return;
+    }
+    await sendMessage(chatId, `✅ ${t.username ? '@' + t.username : t.chat_id} sekarang seller.`);
+    await sendMessage(t.chat_id, `🛒 Kamu diangkat menjadi <b>Seller</b>!\nKetik /listfitur untuk lihat perintah baru.`).catch(() => {});
+    return;
+  }
+
+  if (cmd === '/removeseller') {
+    if (!owner) {
+      await sendMessage(chatId, '❌ Hanya owner.');
+      return;
+    }
+    const arg = stripCommand(text).split(/\s+/)[0];
+    if (!arg) {
+      await sendMessage(chatId, 'Format: <code>/removeseller @username</code> atau <code>/removeseller 123456789</code>');
+      return;
+    }
+    const t = await resolveTargetUser(arg);
+    const targetId = t?.chat_id ?? (/^\d+$/.test(arg.replace(/^@/, '')) ? parseInt(arg.replace(/^@/, ''), 10) : null);
+    if (!targetId) {
+      await sendMessage(chatId, `❌ Tidak ditemukan.`);
+      return;
+    }
+    await sb().from('bot_sellers').delete().eq('user_id', targetId);
+    await sendMessage(chatId, `✅ Seller dihapus.`);
+    return;
+  }
+
+  if (cmd === '/listseller') {
+    if (!owner) {
+      await sendMessage(chatId, '❌ Hanya owner.');
+      return;
+    }
+    const { data } = await sb()
+      .from('bot_sellers')
+      .select('user_id, username, added_at')
+      .order('added_at', { ascending: true });
+    const list = ((data ?? []) as any[])
+      .map((r, i) => `${i + 1}. ${r.username ? '@' + r.username : ''} <code>${r.user_id}</code>`)
+      .join('\n');
+    await sendMessage(chatId, `🛒 <b>Daftar Seller</b> (${data?.length ?? 0})\n\n${list || '(kosong)'}`);
+    return;
+  }
+}
+
+export const Route = createFileRoute('/api/public/telegram/webhook')({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const apiKey = process.env.TELEGRAM_API_KEY;
+        if (!apiKey) return new Response('missing TELEGRAM_API_KEY', { status: 500 });
+        const expected = deriveSecret(apiKey);
+        const actual = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '';
+        if (!safeEqual(actual, expected)) return new Response('Unauthorized', { status: 401 });
+
+        let update: any;
+        try {
+          update = await request.json();
+        } catch {
+          return Response.json({ ok: true });
+        }
+        try {
+          await handleUpdate(update);
+        } catch (e) {
+          console.error('handleUpdate error:', e);
+        }
+        return Response.json({ ok: true });
+      },
+    },
+  },
+});
