@@ -334,7 +334,67 @@ async function tryRedeem(userId: number, code: string): Promise<{ accounts_to_gi
 // ============ /FREE MODE HELPERS ============
 
 
+async function stockCount(): Promise<number> {
+  const { count } = await sb()
+    .from('am_accounts')
+    .select('*', { count: 'exact', head: true })
+    .is('sent_to_chat_id', null);
+  return count ?? 0;
+}
+
+async function announceOnlineIfNewDay(settings: BotSettings): Promise<void> {
+  if (settings.mode !== 'free') return;
+  const today = todayJakarta();
+  if (settings.last_online_date === today) return;
+  // reserve the date first to avoid double-post on concurrent updates
+  const { data: won } = await sb()
+    .from('bot_settings')
+    .update({ last_online_date: today, updated_at: new Date().toISOString() })
+    .eq('id', 1)
+    .neq('last_online_date', today)
+    .select('id')
+    .maybeSingle();
+  if (!won) return;
+  const [stok, klaim] = await Promise.all([stockCount(), countFreeToday()]);
+  const sisaSlot = Math.max(0, settings.free_daily_limit - klaim);
+  const teks =
+    `🤖 <b>Bot ONLINE — Mode FREE aktif</b>\n\n` +
+    `📦 Stok akun tersedia: <b>${stok}</b>\n` +
+    `🎁 Slot free hari ini: <b>${sisaSlot}/${settings.free_daily_limit}</b> tersisa\n\n` +
+    `Cara klaim:\n` +
+    `1. Follow channel ini ✅\n` +
+    `2. Buka bot dan ketik /free\n` +
+    `3. Bot kirim kode → balas kodenya → dapat ${settings.free_accounts_min}-${settings.free_accounts_max} akun\n\n` +
+    `➡️ Chat bot: @byjepri_bot\n\n` +
+    `⏰ Reset kuota tiap jam 00:00 WIB.`;
+  await tg('sendMessage', { chat_id: settings.free_channel, text: teks, parse_mode: 'HTML' });
+}
+
+async function announceLimitFullIfNeeded(settings: BotSettings): Promise<void> {
+  if (settings.mode !== 'free') return;
+  const today = todayJakarta();
+  if (settings.last_limit_full_date === today) return;
+  const klaim = await countFreeToday();
+  if (klaim < settings.free_daily_limit) return;
+  const { data: won } = await sb()
+    .from('bot_settings')
+    .update({ last_limit_full_date: today, updated_at: new Date().toISOString() })
+    .eq('id', 1)
+    .neq('last_limit_full_date', today)
+    .select('id')
+    .maybeSingle();
+  if (!won) return;
+  const teks =
+    `🚫 <b>Kuota FREE hari ini SUDAH HABIS</b>\n\n` +
+    `Semua ${settings.free_daily_limit} slot untuk hari ini sudah terpakai.\n` +
+    `Silakan coba lagi besok jam <b>00:00 WIB</b> ya. 🙏\n\n` +
+    `Tetap follow channel biar dapat notif saat bot restock. ✨`;
+  await tg('sendMessage', { chat_id: settings.free_channel, text: teks, parse_mode: 'HTML' });
+}
+
+
 async function handleUpdate(update: any) {
+
   const msg = update.message ?? update.edited_message;
   if (!msg || !msg.chat?.id) return;
 
