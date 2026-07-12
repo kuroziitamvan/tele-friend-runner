@@ -342,23 +342,29 @@ async function stockCount(): Promise<number> {
   return count ?? 0;
 }
 
-async function announceOnlineIfNewDay(settings: BotSettings): Promise<void> {
+// module-level flag; true once this worker instance has announced.
+// Fresh instance (cold start / redeploy / restart) resets it → announce again.
+let _coldStartAnnounced = false;
+
+export async function announceOnline(
+  settings: BotSettings,
+  opts: { reason?: 'daily' | 'restart' | 'mode' | 'limit'; header?: string } = {},
+): Promise<void> {
   if (settings.mode !== 'free') return;
   const today = todayJakarta();
-  if (settings.last_online_date === today) return;
-  // reserve the date first to avoid double-post on concurrent updates
-  const { data: won } = await sb()
-    .from('bot_settings')
-    .update({ last_online_date: today, updated_at: new Date().toISOString() })
-    .eq('id', 1)
-    .neq('last_online_date', today)
-    .select('id')
-    .maybeSingle();
-  if (!won) return;
   const [stok, klaim] = await Promise.all([stockCount(), countFreeToday()]);
   const sisaSlot = Math.max(0, settings.free_daily_limit - klaim);
+  const header =
+    opts.header ??
+    (opts.reason === 'restart'
+      ? '🔄 <b>Bot dinyalakan ulang — Mode FREE aktif</b>'
+      : opts.reason === 'mode'
+        ? '🟢 <b>Mode FREE baru saja DIAKTIFKAN</b>'
+        : opts.reason === 'limit'
+          ? '➕ <b>Kuota FREE ditambah oleh owner</b>'
+          : '🤖 <b>Bot ONLINE — Mode FREE aktif</b>');
   const teks =
-    `🤖 <b>Bot ONLINE — Mode FREE aktif</b>\n\n` +
+    `${header}\n\n` +
     `📦 Stok akun tersedia: <b>${stok}</b>\n` +
     `🎁 Slot free hari ini: <b>${sisaSlot}/${settings.free_daily_limit}</b> tersisa\n\n` +
     `Cara klaim:\n` +
@@ -368,7 +374,35 @@ async function announceOnlineIfNewDay(settings: BotSettings): Promise<void> {
     `➡️ Chat bot: @byjepri_bot\n\n` +
     `⏰ Reset kuota tiap jam 00:00 WIB.`;
   await tg('sendMessage', { chat_id: settings.free_channel, text: teks, parse_mode: 'HTML' });
+  // reset the "limit habis" flag whenever we do a fresh announce that could bring slots back
+  await sb()
+    .from('bot_settings')
+    .update({ last_online_date: today, last_limit_full_date: null, updated_at: new Date().toISOString() })
+    .eq('id', 1);
+  _coldStartAnnounced = true;
 }
+
+async function announceOnlineIfNewDay(settings: BotSettings): Promise<void> {
+  if (settings.mode !== 'free') return;
+  const today = todayJakarta();
+  // cold start / restart: announce once per worker instance
+  if (!_coldStartAnnounced && settings.last_online_date !== today) {
+    // reserve today first
+    const { data: won } = await sb()
+      .from('bot_settings')
+      .update({ last_online_date: today, updated_at: new Date().toISOString() })
+      .eq('id', 1)
+      .neq('last_online_date', today)
+      .select('id')
+      .maybeSingle();
+    if (won) {
+      await announceOnline(settings, { reason: 'daily' });
+      return;
+    }
+  }
+  _coldStartAnnounced = true;
+}
+
 
 async function announceLimitFullIfNeeded(settings: BotSettings): Promise<void> {
   if (settings.mode !== 'free') return;
