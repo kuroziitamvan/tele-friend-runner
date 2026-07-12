@@ -449,6 +449,7 @@ async function handleUpdate(update: any) {
       usage_date: todayJakarta(), user_id: userId, username, accounts_given: r.sukses,
     });
     await sendMessage(chatId, `✅ Berhasil klaim <b>${r.sukses}</b> akun AM Free!\n\n${settings.free_instructions}`);
+    await announceLimitFullIfNeeded(settings).catch(() => {});
     return;
   }
 
