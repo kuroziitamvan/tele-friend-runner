@@ -204,6 +204,7 @@ function menuOwner() {
     `/mode free | /mode sale — ganti mode\n` +
     `/setfree channel=@x min=2 max=4 limit=12 — atur mode free\n` +
     `/setcara &lt;teks&gt; — atur teks cara pakai\n` +
+    `/histfree [today|N|all] — histori klaim free\n` +
     `/addakun — tambah stok akun\n` +
     `/listakun — cek stok\n` +
     `/addseller (@user atau user_id) — angkat seller\n` +
