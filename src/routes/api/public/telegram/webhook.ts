@@ -267,6 +267,7 @@ async function getSettings(): Promise<BotSettings> {
     mode: 'sale', free_channel: '@ampremiumfre',
     free_accounts_min: 2, free_accounts_max: 4, free_daily_limit: 12,
     free_instructions: '',
+    last_online_date: null, last_limit_full_date: null,
   };
 }
 
