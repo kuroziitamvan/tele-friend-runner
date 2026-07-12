@@ -193,11 +193,17 @@ function menuOwner() {
     `📋 <b>Menu Owner</b>\n\n` +
     `👤 <b>User</b>\n` +
     `/start — daftar ke bot\n` +
-    `/akun (jumlah) — ambil akun untuk diri sendiri\n\n` +
+    `/akun (jumlah) — ambil akun untuk diri sendiri\n` +
+    `/free — klaim akun gratis (saat mode free)\n` +
+    `/cara — lihat cara pakai akun AM\n\n` +
     `🛒 <b>Seller & Owner</b>\n` +
     `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n` +
     `/listfitur — lihat menu ini\n\n` +
     `👑 <b>Owner only</b>\n` +
+    `/mode — lihat mode aktif\n` +
+    `/mode free | /mode sale — ganti mode\n` +
+    `/setfree channel=@x min=2 max=4 limit=12 — atur mode free\n` +
+    `/setcara &lt;teks&gt; — atur teks cara pakai\n` +
     `/addakun — tambah stok akun\n` +
     `/listakun — cek stok\n` +
     `/addseller (@user atau user_id) — angkat seller\n` +
@@ -211,13 +217,24 @@ function menuSeller() {
     `/start — daftar ke bot\n` +
     `/akun (jumlah) — ambil akun untuk diri sendiri\n` +
     `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n` +
+    `/cara — lihat cara pakai akun AM\n` +
     `/listfitur — lihat menu ini\n\n` +
     `⚠️ <b>Limit harian seller: ${SELLER_DAILY_LIMIT} akun</b> (reset jam 00:00 WIB). Melewati = warning + laporan ke owner.`
   );
 }
-function menuUser() {
-  return `📋 <b>Menu</b>\n\n/start — daftar ke bot\n\nHubungi owner untuk mendapatkan akses akun.`;
+function menuUserFree(s: BotSettings) {
+  return (
+    `📋 <b>Menu Free</b>\n\n` +
+    `/free — klaim akun gratis (${s.free_accounts_min}-${s.free_accounts_max} akun)\n` +
+    `/cara — cara pakai akun AM\n\n` +
+    `Syarat: follow channel <b>${s.free_channel}</b>.\n` +
+    `Limit: ${s.free_daily_limit} orang per hari (reset 00:00 WIB).`
+  );
 }
+function menuUser() {
+  return `📋 <b>Menu</b>\n\n/start — daftar ke bot\n/cara — cara pakai akun\n\nHubungi owner untuk mendapatkan akses akun.`;
+}
+
 
 async function resolveTargetUser(arg: string): Promise<{ chat_id: number; username: string | null } | null> {
   const cleaned = arg.replace(/^@/, '').trim();
