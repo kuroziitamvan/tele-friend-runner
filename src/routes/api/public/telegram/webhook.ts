@@ -615,6 +615,10 @@ async function handleUpdate(update: any) {
     const { error } = await updateSettings({ mode: target });
     if (error) { await sendMessage(chatId, `❌ ${error}`); return; }
     await sendMessage(chatId, `✅ Mode diubah ke <b>${target.toUpperCase()}</b>.`);
+    if (target === 'free') {
+      const s2 = await getSettings();
+      await announceOnline(s2, { reason: 'mode' }).catch(() => {});
+    }
     return;
   }
 
