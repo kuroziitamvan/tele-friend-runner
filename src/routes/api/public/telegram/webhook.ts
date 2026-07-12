@@ -566,6 +566,41 @@ async function handleUpdate(update: any) {
     return;
   }
 
+  // ==== Owner: /histfree [N|today|all] — histori klaim free ====
+  if (cmd === '/histfree') {
+    if (!owner) return;
+    const arg = (stripCommand(text).split(/\s+/)[0] ?? '').toLowerCase();
+    let q = sb().from('free_daily_claims').select('usage_date, user_id, username, accounts_given, claimed_at');
+    let judul: string;
+    if (arg === 'all') {
+      q = q.order('claimed_at', { ascending: false }).limit(50);
+      judul = '📜 <b>Histori Klaim Free (50 terakhir)</b>';
+    } else if (arg === 'today' || arg === '') {
+      q = q.eq('usage_date', todayJakarta()).order('claimed_at', { ascending: false });
+      judul = `📜 <b>Histori Klaim Free Hari Ini</b> (${todayJakarta()})`;
+    } else {
+      const n = Math.min(Math.max(parseInt(arg, 10) || 20, 1), 100);
+      q = q.order('claimed_at', { ascending: false }).limit(n);
+      judul = `📜 <b>Histori Klaim Free (${n} terakhir)</b>`;
+    }
+    const { data, error } = await q;
+    if (error) { await sendMessage(chatId, `❌ ${error.message}`); return; }
+    const rows = (data ?? []) as Array<{ usage_date: string; user_id: number; username: string | null; accounts_given: number; claimed_at: string }>;
+    const totalAkun = rows.reduce((a, r) => a + r.accounts_given, 0);
+    const list = rows.map((r, i) => {
+      const t = new Date(r.claimed_at).toISOString().replace('T', ' ').slice(5, 16);
+      const who = r.username ? '@' + r.username : `<code>${r.user_id}</code>`;
+      return `${i + 1}. ${who} • <b>${r.accounts_given}</b> akun • ${r.usage_date} ${t}`;
+    }).join('\n');
+    await sendMessage(
+      chatId,
+      `${judul}\n\nTotal user: <b>${rows.length}</b> • Total akun: <b>${totalAkun}</b>\n\n${list || '(kosong)'}\n\nFilter: <code>/histfree today</code> · <code>/histfree 30</code> · <code>/histfree all</code>`,
+    );
+    return;
+  }
+
+
+
 
 
   // ==== /akun (jumlah) : owner + seller, kirim ke diri sendiri ====
