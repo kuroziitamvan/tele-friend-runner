@@ -193,11 +193,17 @@ function menuOwner() {
     `📋 <b>Menu Owner</b>\n\n` +
     `👤 <b>User</b>\n` +
     `/start — daftar ke bot\n` +
-    `/akun (jumlah) — ambil akun untuk diri sendiri\n\n` +
+    `/akun (jumlah) — ambil akun untuk diri sendiri\n` +
+    `/free — klaim akun gratis (saat mode free)\n` +
+    `/cara — lihat cara pakai akun AM\n\n` +
     `🛒 <b>Seller & Owner</b>\n` +
     `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n` +
     `/listfitur — lihat menu ini\n\n` +
     `👑 <b>Owner only</b>\n` +
+    `/mode — lihat mode aktif\n` +
+    `/mode free | /mode sale — ganti mode\n` +
+    `/setfree channel=@x min=2 max=4 limit=12 — atur mode free\n` +
+    `/setcara &lt;teks&gt; — atur teks cara pakai\n` +
     `/addakun — tambah stok akun\n` +
     `/listakun — cek stok\n` +
     `/addseller (@user atau user_id) — angkat seller\n` +
@@ -211,13 +217,24 @@ function menuSeller() {
     `/start — daftar ke bot\n` +
     `/akun (jumlah) — ambil akun untuk diri sendiri\n` +
     `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n` +
+    `/cara — lihat cara pakai akun AM\n` +
     `/listfitur — lihat menu ini\n\n` +
     `⚠️ <b>Limit harian seller: ${SELLER_DAILY_LIMIT} akun</b> (reset jam 00:00 WIB). Melewati = warning + laporan ke owner.`
   );
 }
-function menuUser() {
-  return `📋 <b>Menu</b>\n\n/start — daftar ke bot\n\nHubungi owner untuk mendapatkan akses akun.`;
+function menuUserFree(s: BotSettings) {
+  return (
+    `📋 <b>Menu Free</b>\n\n` +
+    `/free — klaim akun gratis (${s.free_accounts_min}-${s.free_accounts_max} akun)\n` +
+    `/cara — cara pakai akun AM\n\n` +
+    `Syarat: follow channel <b>${s.free_channel}</b>.\n` +
+    `Limit: ${s.free_daily_limit} orang per hari (reset 00:00 WIB).`
+  );
 }
+function menuUser() {
+  return `📋 <b>Menu</b>\n\n/start — daftar ke bot\n/cara — cara pakai akun\n\nHubungi owner untuk mendapatkan akses akun.`;
+}
+
 
 async function resolveTargetUser(arg: string): Promise<{ chat_id: number; username: string | null } | null> {
   const cleaned = arg.replace(/^@/, '').trim();
@@ -230,6 +247,88 @@ async function resolveTargetUser(arg: string): Promise<{ chat_id: number; userna
   const { data } = await sb().from('bot_users').select('chat_id, username').ilike('username', cleaned).maybeSingle();
   return data ? { chat_id: data.chat_id, username: data.username } : null;
 }
+
+// ============ FREE MODE HELPERS ============
+type BotSettings = {
+  mode: 'free' | 'sale';
+  free_channel: string;
+  free_accounts_min: number;
+  free_accounts_max: number;
+  free_daily_limit: number;
+  free_instructions: string;
+};
+
+async function getSettings(): Promise<BotSettings> {
+  const { data } = await sb().from('bot_settings').select('*').eq('id', 1).maybeSingle();
+  return (data as BotSettings) ?? {
+    mode: 'sale', free_channel: '@ampremiumfre',
+    free_accounts_min: 2, free_accounts_max: 4, free_daily_limit: 12,
+    free_instructions: '',
+  };
+}
+
+async function updateSettings(patch: Partial<BotSettings>): Promise<{ error?: string }> {
+  const { error } = await sb().from('bot_settings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', 1);
+  return { error: error?.message };
+}
+
+async function countFreeToday(): Promise<number> {
+  const { count } = await sb().from('free_daily_claims').select('*', { count: 'exact', head: true }).eq('usage_date', todayJakarta());
+  return count ?? 0;
+}
+
+async function userClaimedToday(userId: number): Promise<boolean> {
+  const { data } = await sb().from('free_daily_claims').select('user_id').eq('usage_date', todayJakarta()).eq('user_id', userId).maybeSingle();
+  return !!data;
+}
+
+async function checkMembership(channel: string, userId: number): Promise<'in' | 'out' | 'error'> {
+  const res = await tg('getChatMember', { chat_id: channel, user_id: userId });
+  if (!res?.ok) return 'error';
+  const st = res.result?.status;
+  if (st === 'member' || st === 'administrator' || st === 'creator') return 'in';
+  return 'out';
+}
+
+function randCode(len = 8): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < len; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return s;
+}
+
+function randInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+async function getPendingCode(userId: number): Promise<{ code: string; accounts_to_give: number; expires_at: string } | null> {
+  const { data } = await sb()
+    .from('free_redeem_codes')
+    .select('code, accounts_to_give, expires_at')
+    .eq('user_id', userId)
+    .is('redeemed_at', null)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data as any ?? null;
+}
+
+async function tryRedeem(userId: number, code: string): Promise<{ accounts_to_give: number } | null> {
+  const now = new Date().toISOString();
+  const { data } = await sb()
+    .from('free_redeem_codes')
+    .update({ redeemed_at: now })
+    .eq('code', code)
+    .eq('user_id', userId)
+    .is('redeemed_at', null)
+    .gt('expires_at', now)
+    .select('accounts_to_give')
+    .maybeSingle();
+  return data as any ?? null;
+}
+// ============ /FREE MODE HELPERS ============
+
 
 async function handleUpdate(update: any) {
   const msg = update.message ?? update.edited_message;
@@ -246,17 +345,60 @@ async function handleUpdate(update: any) {
     .from('bot_users')
     .upsert({ chat_id: chatId, username, first_name: firstName }, { onConflict: 'chat_id' });
 
-  if (!text.startsWith('/')) return;
-
-  const cmd = text.split(/\s|@/)[0].toLowerCase();
+  const settings = await getSettings();
   const owner = await isOwner(userId);
   const seller = owner || (await isSeller(userId));
 
+  // ==== Plain-text redeem (mode free, bukan command) ====
+  if (!text.startsWith('/')) {
+    if (settings.mode !== 'free') return;
+    const guess = text.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (guess.length < 6 || guess.length > 16) return;
+    const pending = await getPendingCode(userId);
+    if (!pending) return; // diam
+    if (guess !== pending.code) {
+      await sendMessage(chatId, '❌ Kode salah. Kirim ulang kode yang benar.');
+      return;
+    }
+    // double-check global limit sebelum kasih akun
+    const totalToday = await countFreeToday();
+    if (totalToday >= settings.free_daily_limit) {
+      await sendMessage(chatId, `⚠️ Kuota harian sudah penuh (${settings.free_daily_limit} orang). Coba lagi besok.`);
+      return;
+    }
+    if (await userClaimedToday(userId)) {
+      await sendMessage(chatId, '⚠️ Kamu sudah klaim hari ini. Coba lagi besok ya.');
+      return;
+    }
+    const redeemed = await tryRedeem(userId, guess);
+    if (!redeemed) {
+      await sendMessage(chatId, '❌ Kode sudah kedaluwarsa atau sudah dipakai. Ketik /free untuk minta kode baru.');
+      return;
+    }
+    const r = await sendAccountsTo(chatId, redeemed.accounts_to_give, username);
+    if (r.kirim === 0) {
+      await sendMessage(chatId, '⚠️ Maaf, stok akun sedang habis. Hubungi owner.');
+      return;
+    }
+    await sb().from('free_daily_claims').insert({
+      usage_date: todayJakarta(), user_id: userId, username, accounts_given: r.sukses,
+    });
+    await sendMessage(chatId, `✅ Berhasil klaim <b>${r.sukses}</b> akun AM Free!\n\n${settings.free_instructions}`);
+    return;
+  }
+
+  const cmd = text.split(/\s|@/)[0].toLowerCase();
+
   if (cmd === '/start') {
     const role = owner ? '👑 Owner' : seller ? '🛒 Seller' : '👤 User';
-    const hint = owner || seller
-      ? `\n\nKetik /listfitur untuk melihat perintah yang tersedia.`
-      : `\n\nHubungi owner untuk mendapatkan akses akun.`;
+    let hint: string;
+    if (owner || seller) {
+      hint = `\n\nKetik /listfitur untuk melihat perintah yang tersedia.`;
+    } else if (settings.mode === 'free') {
+      hint = `\n\n🎁 <b>Mode FREE aktif!</b>\nKetik /free untuk klaim ${settings.free_accounts_min}-${settings.free_accounts_max} akun gratis (wajib follow ${settings.free_channel}).`;
+    } else {
+      hint = `\n\nHubungi owner untuk mendapatkan akses akun.`;
+    }
     const caption =
       `Halo ${firstName ?? 'kak'}! 👋\n\n<b>Bot Alight Motion</b> siap.\n\n` +
       `Role: <b>${role}</b>\nUser ID: <code>${userId}</code>\n` +
@@ -277,16 +419,154 @@ async function handleUpdate(update: any) {
     return;
   }
 
+  if (cmd === '/cara') {
+    await sendMessage(chatId, settings.free_instructions);
+    return;
+  }
+
   if (cmd === '/listfitur' || cmd === '/help' || cmd === '/menu') {
-    if (!seller) {
-      // user biasa: fitur list tidak muncul, diam saja seperti command tidak dikenal
+    if (owner) { await sendMessage(chatId, menuOwner()); return; }
+    if (seller) { await sendMessage(chatId, menuSeller()); return; }
+    if (settings.mode === 'free') { await sendMessage(chatId, menuUserFree(settings)); return; }
+    await sendMessage(chatId, menuUser());
+    return;
+  }
+
+  // ==== /free : klaim akun gratis (mode free) ====
+  if (cmd === '/free') {
+    if (settings.mode !== 'free') {
+      await sendMessage(chatId, '❌ Mode <b>FREE</b> sedang non-aktif. Hubungi owner atau tunggu diaktifkan.');
       return;
     }
-    const menu = owner ? menuOwner() : menuSeller();
-    await sendMessage(chatId, menu);
+    if (!username) {
+      await sendMessage(chatId, '⚠️ Kamu belum set <b>username Telegram</b>. Set dulu di Settings → Username, lalu ulangi.');
+      return;
+    }
+    const totalToday = await countFreeToday();
+    if (totalToday >= settings.free_daily_limit) {
+      await sendMessage(chatId, `⚠️ Kuota harian penuh (${settings.free_daily_limit}/${settings.free_daily_limit} orang). Coba lagi besok jam 00:00 WIB.`);
+      return;
+    }
+    if (await userClaimedToday(userId)) {
+      await sendMessage(chatId, '⚠️ Kamu sudah klaim akun hari ini. Coba lagi besok ya.');
+      return;
+    }
+    const membership = await checkMembership(settings.free_channel, userId);
+    if (membership === 'error') {
+      await sendMessage(chatId, `⚠️ Bot gagal cek keanggotaan channel. Pastikan channel <b>${settings.free_channel}</b> ada dan bot jadi admin di sana.`);
+      return;
+    }
+    if (membership === 'out') {
+      const chUser = settings.free_channel.replace(/^@/, '');
+      await sendMessage(
+        chatId,
+        `📢 Syarat: <b>Follow dulu channel ${settings.free_channel}</b>, lalu ketik /free lagi.`,
+        {
+          reply_markup: {
+            inline_keyboard: [[
+              { text: `📣 Follow ${settings.free_channel}`, url: `https://t.me/${chUser}` },
+              { text: '✅ Sudah follow', callback_data: 'noop' },
+            ], [
+              { text: '🔁 Cek ulang & lanjut', url: `https://t.me/${(process.env.BOT_USERNAME ?? 'am_premiumfre_bot').replace(/^@/, '')}?start=free` },
+            ]],
+          },
+        },
+      );
+      return;
+    }
+    // sudah member — kasih kode
+    const existing = await getPendingCode(userId);
+    let code: string;
+    let jumlah: number;
+    if (existing) {
+      code = existing.code;
+      jumlah = existing.accounts_to_give;
+    } else {
+      jumlah = randInt(settings.free_accounts_min, settings.free_accounts_max);
+      code = randCode(8);
+      const { error } = await sb().from('free_redeem_codes').insert({
+        code, user_id: userId, username, accounts_to_give: jumlah,
+      });
+      if (error) {
+        await sendMessage(chatId, `❌ Gagal buat kode: ${error.message}`);
+        return;
+      }
+    }
+    await sendMessage(
+      chatId,
+      `🎉 <b>Verifikasi berhasil!</b>\n\nKamu dapat jatah <b>${jumlah} akun</b>.\n\nKirim kode berikut ke chat ini untuk redeem:\n\n<code>${code}</code>\n\n⏱ Kode berlaku 30 menit. Sisa kuota hari ini: <b>${settings.free_daily_limit - totalToday}</b> slot.`,
+    );
     return;
-
   }
+
+  // ==== Owner: /mode ====
+  if (cmd === '/mode') {
+    if (!owner) return;
+    const args = stripCommand(text).split(/\s+/).filter(Boolean);
+    if (args.length === 0) {
+      await sendMessage(chatId, `⚙️ Mode aktif: <b>${settings.mode.toUpperCase()}</b>\n\nGanti: <code>/mode free</code> atau <code>/mode sale</code>`);
+      return;
+    }
+    const target = args[0].toLowerCase();
+    if (target !== 'free' && target !== 'sale') {
+      await sendMessage(chatId, '⚠️ Mode harus <code>free</code> atau <code>sale</code>.');
+      return;
+    }
+    const { error } = await updateSettings({ mode: target });
+    if (error) { await sendMessage(chatId, `❌ ${error}`); return; }
+    await sendMessage(chatId, `✅ Mode diubah ke <b>${target.toUpperCase()}</b>.`);
+    return;
+  }
+
+  // ==== Owner: /setfree channel=@x min=2 max=4 limit=12 ====
+  if (cmd === '/setfree') {
+    if (!owner) return;
+    const payload = stripCommand(text);
+    if (!payload) {
+      await sendMessage(
+        chatId,
+        `⚙️ <b>Setting Free Mode</b>\n\nChannel: <b>${settings.free_channel}</b>\nAkun per klaim: <b>${settings.free_accounts_min}-${settings.free_accounts_max}</b>\nLimit harian: <b>${settings.free_daily_limit} orang</b>\n\nFormat ubah:\n<code>/setfree channel=@ampremiumfre min=2 max=4 limit=12</code>\n(boleh sebagian saja)`,
+      );
+      return;
+    }
+    const patch: Partial<BotSettings> = {};
+    for (const part of payload.split(/\s+/)) {
+      const [k, ...rest] = part.split('=');
+      const v = rest.join('=');
+      if (!k || !v) continue;
+      if (k === 'channel') patch.free_channel = v.startsWith('@') ? v : '@' + v;
+      else if (k === 'min') patch.free_accounts_min = parseInt(v, 10);
+      else if (k === 'max') patch.free_accounts_max = parseInt(v, 10);
+      else if (k === 'limit') patch.free_daily_limit = parseInt(v, 10);
+    }
+    const minV = patch.free_accounts_min ?? settings.free_accounts_min;
+    const maxV = patch.free_accounts_max ?? settings.free_accounts_max;
+    if (minV <= 0 || maxV < minV) {
+      await sendMessage(chatId, '⚠️ Nilai min/max tidak valid.');
+      return;
+    }
+    const { error } = await updateSettings(patch);
+    if (error) { await sendMessage(chatId, `❌ ${error}`); return; }
+    const s2 = await getSettings();
+    await sendMessage(chatId, `✅ Setting disimpan.\n\nChannel: <b>${s2.free_channel}</b>\nAkun per klaim: <b>${s2.free_accounts_min}-${s2.free_accounts_max}</b>\nLimit harian: <b>${s2.free_daily_limit}</b>`);
+    return;
+  }
+
+  // ==== Owner: /setcara <teks> ====
+  if (cmd === '/setcara') {
+    if (!owner) return;
+    const body = stripCommand(text);
+    if (!body) {
+      await sendMessage(chatId, `📝 Teks cara pakai saat ini:\n\n${settings.free_instructions}\n\nGanti: <code>/setcara &lt;teks baru&gt;</code>`);
+      return;
+    }
+    const { error } = await updateSettings({ free_instructions: body });
+    if (error) { await sendMessage(chatId, `❌ ${error}`); return; }
+    await sendMessage(chatId, `✅ Teks cara pakai diperbarui.\n\nPreview:\n\n${body}`);
+    return;
+  }
+
+
 
   // ==== /akun (jumlah) : owner + seller, kirim ke diri sendiri ====
   if (cmd === '/akun') {

@@ -80,6 +80,39 @@ export type Database = {
         }
         Relationships: []
       }
+      bot_settings: {
+        Row: {
+          free_accounts_max: number
+          free_accounts_min: number
+          free_channel: string
+          free_daily_limit: number
+          free_instructions: string
+          id: number
+          mode: string
+          updated_at: string
+        }
+        Insert: {
+          free_accounts_max?: number
+          free_accounts_min?: number
+          free_channel?: string
+          free_daily_limit?: number
+          free_instructions?: string
+          id?: number
+          mode?: string
+          updated_at?: string
+        }
+        Update: {
+          free_accounts_max?: number
+          free_accounts_min?: number
+          free_channel?: string
+          free_daily_limit?: number
+          free_instructions?: string
+          id?: number
+          mode?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       bot_users: {
         Row: {
           chat_id: number
@@ -97,6 +130,60 @@ export type Database = {
           chat_id?: number
           created_at?: string
           first_name?: string | null
+          username?: string | null
+        }
+        Relationships: []
+      }
+      free_daily_claims: {
+        Row: {
+          accounts_given: number
+          claimed_at: string
+          usage_date: string
+          user_id: number
+          username: string | null
+        }
+        Insert: {
+          accounts_given: number
+          claimed_at?: string
+          usage_date: string
+          user_id: number
+          username?: string | null
+        }
+        Update: {
+          accounts_given?: number
+          claimed_at?: string
+          usage_date?: string
+          user_id?: number
+          username?: string | null
+        }
+        Relationships: []
+      }
+      free_redeem_codes: {
+        Row: {
+          accounts_to_give: number
+          code: string
+          created_at: string
+          expires_at: string
+          redeemed_at: string | null
+          user_id: number
+          username: string | null
+        }
+        Insert: {
+          accounts_to_give: number
+          code: string
+          created_at?: string
+          expires_at?: string
+          redeemed_at?: string | null
+          user_id: number
+          username?: string | null
+        }
+        Update: {
+          accounts_to_give?: number
+          code?: string
+          created_at?: string
+          expires_at?: string
+          redeemed_at?: string | null
+          user_id?: number
           username?: string | null
         }
         Relationships: []
