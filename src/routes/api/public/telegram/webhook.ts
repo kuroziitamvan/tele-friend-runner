@@ -231,6 +231,88 @@ async function resolveTargetUser(arg: string): Promise<{ chat_id: number; userna
   return data ? { chat_id: data.chat_id, username: data.username } : null;
 }
 
+// ============ FREE MODE HELPERS ============
+type BotSettings = {
+  mode: 'free' | 'sale';
+  free_channel: string;
+  free_accounts_min: number;
+  free_accounts_max: number;
+  free_daily_limit: number;
+  free_instructions: string;
+};
+
+async function getSettings(): Promise<BotSettings> {
+  const { data } = await sb().from('bot_settings').select('*').eq('id', 1).maybeSingle();
+  return (data as BotSettings) ?? {
+    mode: 'sale', free_channel: '@ampremiumfre',
+    free_accounts_min: 2, free_accounts_max: 4, free_daily_limit: 12,
+    free_instructions: '',
+  };
+}
+
+async function updateSettings(patch: Partial<BotSettings>): Promise<{ error?: string }> {
+  const { error } = await sb().from('bot_settings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', 1);
+  return { error: error?.message };
+}
+
+async function countFreeToday(): Promise<number> {
+  const { count } = await sb().from('free_daily_claims').select('*', { count: 'exact', head: true }).eq('usage_date', todayJakarta());
+  return count ?? 0;
+}
+
+async function userClaimedToday(userId: number): Promise<boolean> {
+  const { data } = await sb().from('free_daily_claims').select('user_id').eq('usage_date', todayJakarta()).eq('user_id', userId).maybeSingle();
+  return !!data;
+}
+
+async function checkMembership(channel: string, userId: number): Promise<'in' | 'out' | 'error'> {
+  const res = await tg('getChatMember', { chat_id: channel, user_id: userId });
+  if (!res?.ok) return 'error';
+  const st = res.result?.status;
+  if (st === 'member' || st === 'administrator' || st === 'creator') return 'in';
+  return 'out';
+}
+
+function randCode(len = 8): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < len; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return s;
+}
+
+function randInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+async function getPendingCode(userId: number): Promise<{ code: string; accounts_to_give: number; expires_at: string } | null> {
+  const { data } = await sb()
+    .from('free_redeem_codes')
+    .select('code, accounts_to_give, expires_at')
+    .eq('user_id', userId)
+    .is('redeemed_at', null)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data as any ?? null;
+}
+
+async function tryRedeem(userId: number, code: string): Promise<{ accounts_to_give: number } | null> {
+  const now = new Date().toISOString();
+  const { data } = await sb()
+    .from('free_redeem_codes')
+    .update({ redeemed_at: now })
+    .eq('code', code)
+    .eq('user_id', userId)
+    .is('redeemed_at', null)
+    .gt('expires_at', now)
+    .select('accounts_to_give')
+    .maybeSingle();
+  return data as any ?? null;
+}
+// ============ /FREE MODE HELPERS ============
+
+
 async function handleUpdate(update: any) {
   const msg = update.message ?? update.edited_message;
   if (!msg || !msg.chat?.id) return;
