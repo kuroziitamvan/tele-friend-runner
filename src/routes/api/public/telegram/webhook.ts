@@ -653,6 +653,16 @@ async function handleUpdate(update: any) {
     if (error) { await sendMessage(chatId, `❌ ${error}`); return; }
     const s2 = await getSettings();
     await sendMessage(chatId, `✅ Setting disimpan.\n\nChannel: <b>${s2.free_channel}</b>\nAkun per klaim: <b>${s2.free_accounts_min}-${s2.free_accounts_max}</b>\nLimit harian: <b>${s2.free_daily_limit}</b>`);
+    // Notify channel if limit was increased (owner added slots)
+    const oldLimit = settings.free_daily_limit;
+    const newLimit = s2.free_daily_limit;
+    if (s2.mode === 'free' && newLimit > oldLimit) {
+      const tambahan = newLimit - oldLimit;
+      await announceOnline(s2, {
+        reason: 'limit',
+        header: `➕ <b>Kuota FREE ditambah!</b>\nOwner menambahkan <b>+${tambahan}</b> slot (total sekarang <b>${newLimit}</b> orang/hari).`,
+      }).catch(() => {});
+    }
     return;
   }
 
