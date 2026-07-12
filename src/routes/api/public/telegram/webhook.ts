@@ -257,6 +257,8 @@ type BotSettings = {
   free_accounts_max: number;
   free_daily_limit: number;
   free_instructions: string;
+  last_online_date: string | null;
+  last_limit_full_date: string | null;
 };
 
 async function getSettings(): Promise<BotSettings> {
