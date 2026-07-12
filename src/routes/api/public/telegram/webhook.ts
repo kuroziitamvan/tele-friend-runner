@@ -410,6 +410,7 @@ async function handleUpdate(update: any) {
     .upsert({ chat_id: chatId, username, first_name: firstName }, { onConflict: 'chat_id' });
 
   const settings = await getSettings();
+  await announceOnlineIfNewDay(settings).catch(() => {});
   const owner = await isOwner(userId);
   const seller = owner || (await isSeller(userId));
 
