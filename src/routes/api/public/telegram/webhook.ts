@@ -259,6 +259,7 @@ type BotSettings = {
   free_instructions: string;
   last_online_date: string | null;
   last_limit_full_date: string | null;
+  last_channel_message_id: number | null;
 };
 
 async function getSettings(): Promise<BotSettings> {
@@ -268,8 +269,10 @@ async function getSettings(): Promise<BotSettings> {
     free_accounts_min: 2, free_accounts_max: 4, free_daily_limit: 12,
     free_instructions: '',
     last_online_date: null, last_limit_full_date: null,
+    last_channel_message_id: null,
   };
 }
+
 
 async function updateSettings(patch: Partial<BotSettings>): Promise<{ error?: string }> {
   const { error } = await sb().from('bot_settings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', 1);
