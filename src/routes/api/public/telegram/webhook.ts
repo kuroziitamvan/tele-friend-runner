@@ -572,6 +572,38 @@ async function handleUpdate(update: any) {
   const cmd = text.split(/\s|@/)[0].toLowerCase();
 
   if (cmd === '/start') {
+    // 🚀 Rocket loading animation 1% → 100%, lalu dihapus, lalu tampilkan menu
+    const frames: Array<{ pct: number; bar: string }> = [
+      { pct: 1,   bar: '▱▱▱▱▱▱▱▱▱▱' },
+      { pct: 15,  bar: '▰▱▱▱▱▱▱▱▱▱' },
+      { pct: 30,  bar: '▰▰▰▱▱▱▱▱▱▱' },
+      { pct: 50,  bar: '▰▰▰▰▰▱▱▱▱▱' },
+      { pct: 70,  bar: '▰▰▰▰▰▰▰▱▱▱' },
+      { pct: 90,  bar: '▰▰▰▰▰▰▰▰▰▱' },
+      { pct: 100, bar: '▰▰▰▰▰▰▰▰▰▰' },
+    ];
+    const first = frames[0];
+    const initial = await sendMessage(
+      chatId,
+      `🚀 <b>Booting bot...</b>\n<code>${first.bar}</code> ${first.pct}%`,
+    );
+    const loadingMsgId = initial?.result?.message_id as number | undefined;
+    for (let i = 1; i < frames.length; i++) {
+      const f = frames[i];
+      if (loadingMsgId) {
+        await tg('editMessageText', {
+          chat_id: chatId,
+          message_id: loadingMsgId,
+          text: `🚀 <b>Booting bot...</b>\n<code>${f.bar}</code> ${f.pct}%`,
+          parse_mode: 'HTML',
+        });
+      }
+      await new Promise((r) => setTimeout(r, 220));
+    }
+    if (loadingMsgId) {
+      await tg('deleteMessage', { chat_id: chatId, message_id: loadingMsgId }).catch(() => {});
+    }
+
     const role = owner ? '👑 Owner' : seller ? '🛒 Seller' : '👤 User';
     let hint: string;
     if (owner || seller) {
@@ -584,7 +616,7 @@ async function handleUpdate(update: any) {
     const caption =
       `Halo ${firstName ?? 'kak'}! 👋\n\n<b>Bot Alight Motion</b> siap.\n\n` +
       `Role: <b>${role}</b>\nUser ID: <code>${userId}</code>\n` +
-      `Username: <b>${username ? '@' + username : '(belum set — wajib set username Telegram!)'}</b>` +
+      `Username: <b>${username ? '@' + username : '(tidak ada — pakai User ID)'}</b>` +
       hint;
     const reply_markup = {
       inline_keyboard: [[{ text: '👑 Owner: @jeperiy', url: 'https://t.me/jeperiy' }]],
@@ -600,6 +632,7 @@ async function handleUpdate(update: any) {
     }
     return;
   }
+
 
   if (cmd === '/cara') {
     await sendMessage(chatId, settings.free_instructions);
