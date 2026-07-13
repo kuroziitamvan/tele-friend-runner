@@ -653,10 +653,8 @@ async function handleUpdate(update: any) {
       await sendMessage(chatId, '❌ Mode <b>FREE</b> sedang non-aktif. Hubungi owner atau tunggu diaktifkan.');
       return;
     }
-    if (!username) {
-      await sendMessage(chatId, '⚠️ Kamu belum set <b>username Telegram</b>. Set dulu di Settings → Username, lalu ulangi.');
-      return;
-    }
+    // username opsional — kalau kosong, catat pakai user_id saja
+
     const totalToday = await countFreeToday();
     if (totalToday >= settings.free_daily_limit) {
       await sendMessage(chatId, `⚠️ Kuota harian penuh (${settings.free_daily_limit}/${settings.free_daily_limit} orang). Coba lagi besok jam 00:00 WIB.`);
