@@ -481,9 +481,38 @@ async function announceLimitFullIfNeeded(settings: BotSettings): Promise<void> {
 
 
 async function handleUpdate(update: any) {
+  // Callback queries (inline button clicks) — Refresh button on channel post
+  if (update.callback_query) {
+    const cq = update.callback_query;
+    const data = (cq.data as string | undefined) ?? '';
+    if (data === 'refresh_announce' && cq.message?.chat?.id && cq.message?.message_id) {
+      const s = await getSettings();
+      const { text, markup } = await renderAnnounce(s);
+      const r = await tg('editMessageText', {
+        chat_id: cq.message.chat.id,
+        message_id: cq.message.message_id,
+        text,
+        parse_mode: 'HTML',
+        reply_markup: markup,
+      });
+      // persist message_id so future auto-updates edit this same post
+      if (cq.message.chat.id?.toString() === s.free_channel?.toString().replace(/^@/, '') || cq.message.chat.username && ('@' + cq.message.chat.username) === s.free_channel) {
+        await sb().from('bot_settings').update({ last_channel_message_id: cq.message.message_id, updated_at: new Date().toISOString() }).eq('id', 1);
+      }
+      const notModified = r?.description && /message is not modified/i.test(r.description);
+      await tg('answerCallbackQuery', {
+        callback_query_id: cq.id,
+        text: r?.ok ? '✅ Diperbarui' : notModified ? '✅ Sudah terbaru' : '⚠️ Gagal update',
+      });
+      return;
+    }
+    await tg('answerCallbackQuery', { callback_query_id: cq.id });
+    return;
+  }
 
   const msg = update.message ?? update.edited_message;
   if (!msg || !msg.chat?.id) return;
+
 
   const chatId = msg.chat.id as number;
   const from = msg.from ?? {};
