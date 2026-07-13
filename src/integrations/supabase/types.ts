@@ -88,6 +88,7 @@ export type Database = {
           free_daily_limit: number
           free_instructions: string
           id: number
+          last_channel_message_id: number | null
           last_limit_full_date: string | null
           last_online_date: string | null
           mode: string
@@ -100,6 +101,7 @@ export type Database = {
           free_daily_limit?: number
           free_instructions?: string
           id?: number
+          last_channel_message_id?: number | null
           last_limit_full_date?: string | null
           last_online_date?: string | null
           mode?: string
@@ -112,6 +114,7 @@ export type Database = {
           free_daily_limit?: number
           free_instructions?: string
           id?: number
+          last_channel_message_id?: number | null
           last_limit_full_date?: string | null
           last_online_date?: string | null
           mode?: string

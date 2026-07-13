@@ -259,6 +259,7 @@ type BotSettings = {
   free_instructions: string;
   last_online_date: string | null;
   last_limit_full_date: string | null;
+  last_channel_message_id: number | null;
 };
 
 async function getSettings(): Promise<BotSettings> {
@@ -268,8 +269,10 @@ async function getSettings(): Promise<BotSettings> {
     free_accounts_min: 2, free_accounts_max: 4, free_daily_limit: 12,
     free_instructions: '',
     last_online_date: null, last_limit_full_date: null,
+    last_channel_message_id: null,
   };
 }
+
 
 async function updateSettings(patch: Partial<BotSettings>): Promise<{ error?: string }> {
   const { error } = await sb().from('bot_settings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', 1);
@@ -346,14 +349,84 @@ async function stockCount(): Promise<number> {
 // Fresh instance (cold start / redeploy / restart) resets it → announce again.
 let _coldStartAnnounced = false;
 
+async function renderAnnounce(
+  settings: BotSettings,
+  header?: string,
+): Promise<{ text: string; markup: any }> {
+  const [stok, klaim] = await Promise.all([stockCount(), countFreeToday()]);
+  const sisaSlot = Math.max(0, settings.free_daily_limit - klaim);
+  const habis = settings.mode === 'free' && sisaSlot === 0;
+  const auto = settings.mode !== 'free'
+    ? '⚪️ <b>Bot ONLINE — Mode SALE</b>'
+    : habis
+      ? '🚫 <b>Kuota FREE hari ini SUDAH HABIS</b>'
+      : '🟢 <b>Bot ONLINE — Mode FREE aktif</b>';
+  const head = header ?? auto;
+  const body = settings.mode !== 'free'
+    ? `Mode free sedang non-aktif. Nantikan info berikutnya.`
+    : habis
+      ? `Semua ${settings.free_daily_limit} slot untuk hari ini sudah terpakai.\nSilakan coba lagi besok jam <b>00:00 WIB</b>. 🙏\n\nTetap follow channel biar dapat notif saat bot restock. ✨`
+      : `📦 Stok akun tersedia: <b>${stok}</b>\n🎁 Slot free hari ini: <b>${sisaSlot}/${settings.free_daily_limit}</b> tersisa\n\nCara klaim:\n1. Follow channel ini ✅\n2. Buka bot dan ketik /free\n3. Bot kirim kode → balas kodenya → dapat ${settings.free_accounts_min}-${settings.free_accounts_max} akun\n\n➡️ Chat bot: @byjepri_bot\n\n⏰ Reset kuota tiap jam 00:00 WIB.`;
+  const stamp = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false });
+  const text = `${head}\n\n${body}\n\n<i>⏱ Update: ${stamp} WIB</i>`;
+  const markup = { inline_keyboard: [[{ text: '🔄 Refresh', callback_data: 'refresh_announce' }]] };
+  return { text, markup };
+}
+
+async function postOrEditAnnounce(
+  settings: BotSettings,
+  opts: { header?: string; forceNew?: boolean } = {},
+): Promise<void> {
+  const { text, markup } = await renderAnnounce(settings, opts.header);
+  const chatId = settings.free_channel;
+  const today = todayJakarta();
+
+  if (!opts.forceNew && settings.last_channel_message_id) {
+    const r = await tg('editMessageText', {
+      chat_id: chatId,
+      message_id: settings.last_channel_message_id,
+      text,
+      parse_mode: 'HTML',
+      reply_markup: markup,
+    });
+    if (r?.ok) {
+      await sb()
+        .from('bot_settings')
+        .update({ last_online_date: today, last_limit_full_date: null, updated_at: new Date().toISOString() })
+        .eq('id', 1);
+      _coldStartAnnounced = true;
+      return;
+    }
+    if (r?.description && /message is not modified/i.test(r.description)) {
+      _coldStartAnnounced = true;
+      return;
+    }
+    // fall through: send new
+  }
+  const sent = await tg('sendMessage', {
+    chat_id: chatId,
+    text,
+    parse_mode: 'HTML',
+    reply_markup: markup,
+  });
+  const mid = sent?.result?.message_id ?? null;
+  await sb()
+    .from('bot_settings')
+    .update({
+      last_online_date: today,
+      last_limit_full_date: null,
+      last_channel_message_id: mid,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', 1);
+  _coldStartAnnounced = true;
+}
+
 export async function announceOnline(
   settings: BotSettings,
   opts: { reason?: 'daily' | 'restart' | 'mode' | 'limit'; header?: string } = {},
 ): Promise<void> {
   if (settings.mode !== 'free') return;
-  const today = todayJakarta();
-  const [stok, klaim] = await Promise.all([stockCount(), countFreeToday()]);
-  const sisaSlot = Math.max(0, settings.free_daily_limit - klaim);
   const header =
     opts.header ??
     (opts.reason === 'restart'
@@ -362,32 +435,14 @@ export async function announceOnline(
         ? '🟢 <b>Mode FREE baru saja DIAKTIFKAN</b>'
         : opts.reason === 'limit'
           ? '➕ <b>Kuota FREE ditambah oleh owner</b>'
-          : '🤖 <b>Bot ONLINE — Mode FREE aktif</b>');
-  const teks =
-    `${header}\n\n` +
-    `📦 Stok akun tersedia: <b>${stok}</b>\n` +
-    `🎁 Slot free hari ini: <b>${sisaSlot}/${settings.free_daily_limit}</b> tersisa\n\n` +
-    `Cara klaim:\n` +
-    `1. Follow channel ini ✅\n` +
-    `2. Buka bot dan ketik /free\n` +
-    `3. Bot kirim kode → balas kodenya → dapat ${settings.free_accounts_min}-${settings.free_accounts_max} akun\n\n` +
-    `➡️ Chat bot: @byjepri_bot\n\n` +
-    `⏰ Reset kuota tiap jam 00:00 WIB.`;
-  await tg('sendMessage', { chat_id: settings.free_channel, text: teks, parse_mode: 'HTML' });
-  // reset the "limit habis" flag whenever we do a fresh announce that could bring slots back
-  await sb()
-    .from('bot_settings')
-    .update({ last_online_date: today, last_limit_full_date: null, updated_at: new Date().toISOString() })
-    .eq('id', 1);
-  _coldStartAnnounced = true;
+          : '🟢 <b>Bot ONLINE — Mode FREE aktif</b>');
+  await postOrEditAnnounce(settings, { header });
 }
 
 async function announceOnlineIfNewDay(settings: BotSettings): Promise<void> {
   if (settings.mode !== 'free') return;
   const today = todayJakarta();
-  // cold start / restart: announce once per worker instance
   if (!_coldStartAnnounced && settings.last_online_date !== today) {
-    // reserve today first
     const { data: won } = await sb()
       .from('bot_settings')
       .update({ last_online_date: today, updated_at: new Date().toISOString() })
@@ -396,7 +451,8 @@ async function announceOnlineIfNewDay(settings: BotSettings): Promise<void> {
       .select('id')
       .maybeSingle();
     if (won) {
-      await announceOnline(settings, { reason: 'daily' });
+      const s2 = await getSettings();
+      await announceOnline(s2, { reason: 'daily' });
       return;
     }
   }
@@ -418,19 +474,45 @@ async function announceLimitFullIfNeeded(settings: BotSettings): Promise<void> {
     .select('id')
     .maybeSingle();
   if (!won) return;
-  const teks =
-    `🚫 <b>Kuota FREE hari ini SUDAH HABIS</b>\n\n` +
-    `Semua ${settings.free_daily_limit} slot untuk hari ini sudah terpakai.\n` +
-    `Silakan coba lagi besok jam <b>00:00 WIB</b> ya. 🙏\n\n` +
-    `Tetap follow channel biar dapat notif saat bot restock. ✨`;
-  await tg('sendMessage', { chat_id: settings.free_channel, text: teks, parse_mode: 'HTML' });
+  const s2 = await getSettings();
+  await postOrEditAnnounce(s2, { header: '🚫 <b>Kuota FREE hari ini SUDAH HABIS</b>' });
 }
 
 
+
 async function handleUpdate(update: any) {
+  // Callback queries (inline button clicks) — Refresh button on channel post
+  if (update.callback_query) {
+    const cq = update.callback_query;
+    const data = (cq.data as string | undefined) ?? '';
+    if (data === 'refresh_announce' && cq.message?.chat?.id && cq.message?.message_id) {
+      const s = await getSettings();
+      const { text, markup } = await renderAnnounce(s);
+      const r = await tg('editMessageText', {
+        chat_id: cq.message.chat.id,
+        message_id: cq.message.message_id,
+        text,
+        parse_mode: 'HTML',
+        reply_markup: markup,
+      });
+      // persist message_id so future auto-updates edit this same post
+      if (cq.message.chat.id?.toString() === s.free_channel?.toString().replace(/^@/, '') || cq.message.chat.username && ('@' + cq.message.chat.username) === s.free_channel) {
+        await sb().from('bot_settings').update({ last_channel_message_id: cq.message.message_id, updated_at: new Date().toISOString() }).eq('id', 1);
+      }
+      const notModified = r?.description && /message is not modified/i.test(r.description);
+      await tg('answerCallbackQuery', {
+        callback_query_id: cq.id,
+        text: r?.ok ? '✅ Diperbarui' : notModified ? '✅ Sudah terbaru' : '⚠️ Gagal update',
+      });
+      return;
+    }
+    await tg('answerCallbackQuery', { callback_query_id: cq.id });
+    return;
+  }
 
   const msg = update.message ?? update.edited_message;
   if (!msg || !msg.chat?.id) return;
+
 
   const chatId = msg.chat.id as number;
   const from = msg.from ?? {};
@@ -490,6 +572,38 @@ async function handleUpdate(update: any) {
   const cmd = text.split(/\s|@/)[0].toLowerCase();
 
   if (cmd === '/start') {
+    // 🚀 Rocket loading animation 1% → 100%, lalu dihapus, lalu tampilkan menu
+    const frames: Array<{ pct: number; bar: string }> = [
+      { pct: 1,   bar: '▱▱▱▱▱▱▱▱▱▱' },
+      { pct: 15,  bar: '▰▱▱▱▱▱▱▱▱▱' },
+      { pct: 30,  bar: '▰▰▰▱▱▱▱▱▱▱' },
+      { pct: 50,  bar: '▰▰▰▰▰▱▱▱▱▱' },
+      { pct: 70,  bar: '▰▰▰▰▰▰▰▱▱▱' },
+      { pct: 90,  bar: '▰▰▰▰▰▰▰▰▰▱' },
+      { pct: 100, bar: '▰▰▰▰▰▰▰▰▰▰' },
+    ];
+    const first = frames[0];
+    const initial = await sendMessage(
+      chatId,
+      `🚀 <b>Booting bot...</b>\n<code>${first.bar}</code> ${first.pct}%`,
+    );
+    const loadingMsgId = initial?.result?.message_id as number | undefined;
+    for (let i = 1; i < frames.length; i++) {
+      const f = frames[i];
+      if (loadingMsgId) {
+        await tg('editMessageText', {
+          chat_id: chatId,
+          message_id: loadingMsgId,
+          text: `🚀 <b>Booting bot...</b>\n<code>${f.bar}</code> ${f.pct}%`,
+          parse_mode: 'HTML',
+        });
+      }
+      await new Promise((r) => setTimeout(r, 220));
+    }
+    if (loadingMsgId) {
+      await tg('deleteMessage', { chat_id: chatId, message_id: loadingMsgId }).catch(() => {});
+    }
+
     const role = owner ? '👑 Owner' : seller ? '🛒 Seller' : '👤 User';
     let hint: string;
     if (owner || seller) {
@@ -502,7 +616,7 @@ async function handleUpdate(update: any) {
     const caption =
       `Halo ${firstName ?? 'kak'}! 👋\n\n<b>Bot Alight Motion</b> siap.\n\n` +
       `Role: <b>${role}</b>\nUser ID: <code>${userId}</code>\n` +
-      `Username: <b>${username ? '@' + username : '(belum set — wajib set username Telegram!)'}</b>` +
+      `Username: <b>${username ? '@' + username : '(tidak ada — pakai User ID)'}</b>` +
       hint;
     const reply_markup = {
       inline_keyboard: [[{ text: '👑 Owner: @jeperiy', url: 'https://t.me/jeperiy' }]],
@@ -518,6 +632,7 @@ async function handleUpdate(update: any) {
     }
     return;
   }
+
 
   if (cmd === '/cara') {
     await sendMessage(chatId, settings.free_instructions);
@@ -538,10 +653,8 @@ async function handleUpdate(update: any) {
       await sendMessage(chatId, '❌ Mode <b>FREE</b> sedang non-aktif. Hubungi owner atau tunggu diaktifkan.');
       return;
     }
-    if (!username) {
-      await sendMessage(chatId, '⚠️ Kamu belum set <b>username Telegram</b>. Set dulu di Settings → Username, lalu ulangi.');
-      return;
-    }
+    // username opsional — kalau kosong, catat pakai user_id saja
+
     const totalToday = await countFreeToday();
     if (totalToday >= settings.free_daily_limit) {
       await sendMessage(chatId, `⚠️ Kuota harian penuh (${settings.free_daily_limit}/${settings.free_daily_limit} orang). Coba lagi besok jam 00:00 WIB.`);
