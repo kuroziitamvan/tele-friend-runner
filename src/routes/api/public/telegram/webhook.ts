@@ -538,9 +538,19 @@ async function handleUpdate(update: any) {
   const owner = await isOwner(userId);
   const seller = owner || (await isSeller(userId));
 
+  // ==== Owner kirim data akun langsung (tanpa command) → auto baca & simpan ====
+  if (!text.startsWith('/') && owner) {
+    const auto = parseAccounts(text);
+    if (auto.length > 0) {
+      await saveAccounts(chatId, auto);
+      return;
+    }
+  }
+
   // ==== Plain-text redeem (mode free, bukan command) ====
   if (!text.startsWith('/')) {
     if (settings.mode !== 'free') return;
+
     const guess = text.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (guess.length < 6 || guess.length > 16) return;
     const pending = await getPendingCode(userId);
