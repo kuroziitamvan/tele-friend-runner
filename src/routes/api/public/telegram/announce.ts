@@ -33,12 +33,51 @@ async function tg(method: string, body: unknown) {
   try { return JSON.parse(text); } catch { return { ok: false, raw: text }; }
 }
 
+// Laporan harian ke owner: siapa saja yang terima akun mode free kemarin (WIB)
+async function sendDailyReport(): Promise<void> {
+  const OWNER_IDS = [6366171269];
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const jkt = new Date(yesterday.getTime() + (7 * 60 - yesterday.getTimezoneOffset()) * 60000);
+  const yDate = jkt.toISOString().slice(0, 10);
+  const yLabel = jkt.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  const { data: claims } = await sb()
+    .from('free_daily_claims')
+    .select('user_id, username, accounts_given, claimed_at')
+    .eq('usage_date', yDate)
+    .order('claimed_at', { ascending: true });
+
+  const rows = (claims ?? []) as Array<{ user_id: number; username: string | null; accounts_given: number; claimed_at: string }>;
+  const totalAkun = rows.reduce((a, r) => a + (r.accounts_given ?? 0), 0);
+
+  const list = rows
+    .map((r, i) => {
+      const t = new Date(r.claimed_at).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false });
+      return `${i + 1}. ${r.username ? '@' + r.username : `<code>${r.user_id}</code>`} — <b>${r.accounts_given}</b> akun — ${t} WIB`;
+    })
+    .join('\n');
+
+  const teks =
+    `📊 <b>Laporan Harian — Mode FREE</b>\n📅 ${yLabel}\n\n` +
+    `👥 Penerima: <b>${rows.length}</b> orang\n🎁 Akun dibagikan: <b>${totalAkun}</b>\n\n` +
+    (rows.length ? list : '(Tidak ada yang klaim kemarin)');
+
+  for (const oid of OWNER_IDS) {
+    await tg('sendMessage', { chat_id: oid, text: teks, parse_mode: 'HTML' }).catch(() => {});
+  }
+}
+
 async function runAnnounce(): Promise<{ ok: boolean; skipped?: string; sent?: boolean; edited?: boolean }> {
   const { data: s } = await sb().from('bot_settings').select('*').eq('id', 1).maybeSingle();
   if (!s) return { ok: false, skipped: 'no settings' };
+
+  // Laporan harian dikirim tiap 00:00 WIB apa pun modenya
+  await sendDailyReport().catch(() => {});
+
   if (s.mode !== 'free') return { ok: true, skipped: 'mode is sale' };
 
   const today = todayJakarta();
+
   const [{ count: stok }, { count: klaim }] = await Promise.all([
     sb().from('am_accounts').select('*', { count: 'exact', head: true }).is('sent_to_chat_id', null),
     sb().from('free_daily_claims').select('*', { count: 'exact', head: true }).eq('usage_date', today),
