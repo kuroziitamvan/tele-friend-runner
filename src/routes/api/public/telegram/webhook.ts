@@ -146,6 +146,52 @@ function parseAccounts(text: string): Array<{ email: string; login_url: string }
   return results.filter((r) => (seen.has(r.email) ? false : (seen.add(r.email), true)));
 }
 
+// Simpan akun hasil parsing + balas ringkasan rapi
+async function saveAccounts(
+  chatId: number,
+  parsed: Array<{ email: string; login_url: string }>,
+): Promise<void> {
+  const { data, error } = await sb()
+    .from('am_accounts')
+    .upsert(parsed, { onConflict: 'email', ignoreDuplicates: true })
+    .select('email, login_url');
+  if (error) {
+    await sendMessage(chatId, `❌ Gagal simpan: ${error.message}`);
+    return;
+  }
+  const addedRows = (data ?? []) as Array<{ email: string; login_url: string }>;
+  const added = addedRows.length;
+  const dup = parsed.length - added;
+  const { count: sisa } = await sb()
+    .from('am_accounts')
+    .select('*', { count: 'exact', head: true })
+    .is('sent_to_chat_id', null);
+
+  const chunks: string[] = [];
+  let buf = '';
+  addedRows.forEach((r, i) => {
+    const line = `${i + 1}. <code>${r.email}</code>\n   🔗 ${r.login_url}\n`;
+    if ((buf + line).length > 3500) {
+      chunks.push(buf);
+      buf = '';
+    }
+    buf += line;
+  });
+  if (buf) chunks.push(buf);
+
+  await sendMessage(
+    chatId,
+    `✅ <b>Akun tersimpan</b>\n\n` +
+      `➕ Baru: <b>${added}</b>\n` +
+      (dup > 0 ? `♻️ Duplikat dilewati: <b>${dup}</b>\n` : '') +
+      `📦 Sisa stok sekarang: <b>${sisa ?? 0}</b> akun`,
+  );
+  for (const c of chunks) {
+    await sendMessage(chatId, `📋 <b>Daftar akun baru</b>\n\n${c}`);
+  }
+}
+
+
 async function sendAccountsTo(
   targetChatId: number,
   jumlah: number,
