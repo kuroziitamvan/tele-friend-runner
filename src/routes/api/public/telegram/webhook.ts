@@ -1014,7 +1014,10 @@ async function handleUpdate(update: any) {
     if (!payload) {
       await sendMessage(
         chatId,
-        'Kirim format:\n<code>/addakun\n1. email@x.com\nakses login: https://generator.email/email@x.com</code>\n\nBisa banyak akun sekaligus.',
+        '📥 <b>Kirim data akunnya sekarang</b>\n\n' +
+          'Tempel saja datanya di chat ini (tanpa perlu command lagi). Bot otomatis baca & susun rapi.\n\n' +
+          'Contoh:\n<code>1. email@x.com\nakses login: https://generator.email/email@x.com\n\n2. email2@x.com\nhttps://generator.email/email2@x.com</code>\n\n' +
+          'Boleh banyak akun sekaligus, format acak pun tetap kebaca.',
       );
       return;
     }
@@ -1023,21 +1026,9 @@ async function handleUpdate(update: any) {
       await sendMessage(chatId, '⚠️ Tidak ada pasangan email + link generator.email yang terbaca.');
       return;
     }
-    const { data, error } = await sb()
-      .from('am_accounts')
-      .upsert(parsed, { onConflict: 'email', ignoreDuplicates: true })
-      .select('email');
-    if (error) {
-      await sendMessage(chatId, `❌ Gagal simpan: ${error.message}`);
-      return;
-    }
-    const added = data?.length ?? 0;
-    const dup = parsed.length - added;
-    await sendMessage(
-      chatId,
-      `✅ Berhasil menambah <b>${added}</b> akun baru.${dup > 0 ? `\nDuplikat dilewati: ${dup}` : ''}`,
-    );
+    await saveAccounts(chatId, parsed);
     return;
+
   }
 
   if (cmd === '/listakun') {
