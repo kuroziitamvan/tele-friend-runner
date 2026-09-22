@@ -119,8 +119,12 @@ async function reportAbuseToOwners(entry: {
     `Diminta: <b>${entry.attempted}</b>\n` +
     `Terpakai hari ini: <b>${entry.already_used}/${SELLER_DAILY_LIMIT}</b>\n` +
     `Waktu: ${new Date().toISOString()}`;
-  for (const o of (owners ?? []) as Array<{ user_id: number }>) {
-    await sendMessage(o.user_id, teks).catch(() => {});
+  const ids = new Set<number>([
+    ...OWNER_IDS,
+    ...((owners ?? []) as Array<{ user_id: number }>).map((o) => Number(o.user_id)),
+  ]);
+  for (const id of ids) {
+    await sendMessage(id, teks).catch(() => {});
   }
 }
 
