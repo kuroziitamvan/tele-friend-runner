@@ -52,7 +52,11 @@ async function sendPhoto(chatId: number, photo: string, caption: string, extra: 
 }
 
 
+// Owner utama di-hardcode di kode (tidak tergantung database)
+const OWNER_IDS: number[] = [6366171269];
+
 async function isOwner(userId: number): Promise<boolean> {
+  if (OWNER_IDS.includes(userId)) return true;
   const { data } = await sb().from('bot_owners').select('user_id').eq('user_id', userId).maybeSingle();
   return !!data;
 }
@@ -115,8 +119,12 @@ async function reportAbuseToOwners(entry: {
     `Diminta: <b>${entry.attempted}</b>\n` +
     `Terpakai hari ini: <b>${entry.already_used}/${SELLER_DAILY_LIMIT}</b>\n` +
     `Waktu: ${new Date().toISOString()}`;
-  for (const o of (owners ?? []) as Array<{ user_id: number }>) {
-    await sendMessage(o.user_id, teks).catch(() => {});
+  const ids = new Set<number>([
+    ...OWNER_IDS,
+    ...((owners ?? []) as Array<{ user_id: number }>).map((o) => Number(o.user_id)),
+  ]);
+  for (const id of ids) {
+    await sendMessage(id, teks).catch(() => {});
   }
 }
 
