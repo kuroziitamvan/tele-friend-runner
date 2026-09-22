@@ -55,9 +55,13 @@ async function runAnnounce(): Promise<{ ok: boolean; skipped?: string; sent?: bo
   const teks = `${head}\n\n${body}\n\n<i>⏱ Update: ${stamp} WIB</i>`;
   const markup = { inline_keyboard: [[{ text: '🔄 Refresh', callback_data: 'refresh_announce' }]] };
 
+  // Laporan harian ke owner: siapa saja yang terima akun mode free kemarin (WIB)
+  await sendDailyReport();
+
   let edited = false;
   if (s.last_channel_message_id) {
     const r = await tg('editMessageText', {
+
       chat_id: s.free_channel,
       message_id: s.last_channel_message_id,
       text: teks,
