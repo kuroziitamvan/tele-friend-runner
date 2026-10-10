@@ -67,6 +67,35 @@ async function sendDailyReport(): Promise<void> {
   }
 }
 
+// Backup harian: file .txt sisa akun AM ke owner
+async function sendBackup(): Promise<void> {
+  const OWNER_IDS = [6366171269];
+  const { data } = await sb()
+    .from('am_accounts')
+    .select('email, login_url')
+    .is('sent_to_chat_id', null)
+    .order('id', { ascending: true });
+  const rows = (data ?? []) as Array<{ email: string; login_url: string }>;
+  const stamp = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false });
+  const body =
+    `BACKUP AKUN AM - ${stamp} WIB\nSisa stok: ${rows.length}\n\n` +
+    rows.map((r, i) => `${i + 1}. ${r.email}\n${r.login_url}`).join('\n\n');
+  for (const oid of OWNER_IDS) {
+    const fd = new FormData();
+    fd.append('chat_id', String(oid));
+    fd.append('caption', `💾 Backup harian akun AM\n📦 Sisa stok: ${rows.length}\n⏱ ${stamp} WIB`);
+    fd.append('document', new Blob([body], { type: 'text/plain' }), `backup-akun-am-${todayJakarta()}.txt`);
+    await fetch(`${GATEWAY_URL}/sendDocument`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.LOVABLE_API_KEY}`,
+        'X-Connection-Api-Key': process.env.TELEGRAM_API_KEY!,
+      },
+      body: fd,
+    }).catch(() => {});
+  }
+}
+
 async function runAnnounce(): Promise<{ ok: boolean; skipped?: string; sent?: boolean; edited?: boolean }> {
   const { data: s } = await sb().from('bot_settings').select('*').eq('id', 1).maybeSingle();
   if (!s) return { ok: false, skipped: 'no settings' };
@@ -95,8 +124,6 @@ async function runAnnounce(): Promise<{ ok: boolean; skipped?: string; sent?: bo
   const teks = `${head}\n\n${body}\n\n<i>⏱ Update: ${stamp} WIB</i>`;
   const markup = { inline_keyboard: [[{ text: '🔄 Refresh', callback_data: 'refresh_announce' }]] };
 
-  // Laporan harian ke owner: siapa saja yang terima akun mode free kemarin (WIB)
-  await sendDailyReport();
 
   let edited = false;
   if (s.last_channel_message_id) {
