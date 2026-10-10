@@ -702,6 +702,19 @@ async function handleUpdate(update: any) {
     return;
   }
 
+  // ==== /cek [email...] → cek email AM masih aktif + uptime ====
+  {
+    const m = text.trim().match(/^\/cek(?:@\w+)?(?:\s+([\s\S]+))?$/i);
+    if (m) {
+      if (!owner) {
+        await tg('sendMessage', { chat_id: chatId, text: '⛔ Perintah ini khusus owner.' });
+        return;
+      }
+      await runCek(chatId, (m[1] ?? '').trim());
+      return;
+    }
+  }
+
   // ==== /backup → kirim file txt sisa akun ====
   if (owner && /^\/backup(@\w+)?$/i.test(text.trim())) {
     await sendBackupFile(chatId);
