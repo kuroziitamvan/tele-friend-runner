@@ -132,6 +132,31 @@ function stripCommand(text: string): string {
   return text.replace(/^\/\S+\s*/, '').trim();
 }
 
+async function sendBackupFile(chatId: number): Promise<void> {
+  const { data } = await sb()
+    .from('am_accounts')
+    .select('email, login_url')
+    .is('sent_to_chat_id', null)
+    .order('id', { ascending: true });
+  const rows = (data ?? []) as Array<{ email: string; login_url: string }>;
+  const stamp = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false });
+  const body =
+    `BACKUP AKUN AM - ${stamp} WIB\nSisa stok: ${rows.length}\n\n` +
+    rows.map((r, i) => `${i + 1}. ${r.email}\n${r.login_url}`).join('\n\n');
+  const fd = new FormData();
+  fd.append('chat_id', String(chatId));
+  fd.append('caption', `💾 Backup akun AM\n📦 Sisa stok: ${rows.length}\n⏱ ${stamp} WIB`);
+  fd.append('document', new Blob([body], { type: 'text/plain' }), `backup-akun-am-${new Date().toISOString().slice(0, 10)}.txt`);
+  await fetch(`${GATEWAY_URL}/sendDocument`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.LOVABLE_API_KEY}`,
+      'X-Connection-Api-Key': process.env.TELEGRAM_API_KEY!,
+    },
+    body: fd,
+  });
+}
+
 function parseAccounts(text: string): Array<{ email: string; login_url: string }> {
   const results: Array<{ email: string; login_url: string }> = [];
   const urlRe = /https?:\/\/\S*generator\.email\/\S+/gi;
@@ -583,6 +608,41 @@ async function handleUpdate(update: any) {
   await announceOnlineIfNewDay(settings).catch(() => {});
   const owner = await isOwner(userId);
   const seller = owner || (await isSeller(userId));
+
+  // ==== Owner kirim FILE (.txt/.csv) berisi akun → auto baca & simpan ====
+  if (owner && msg.document) {
+    const doc = msg.document as { file_id: string; file_name?: string; file_size?: number };
+    if ((doc.file_size ?? 0) > 5_000_000) {
+      await tg('sendMessage', { chat_id: chatId, text: '⚠️ File terlalu besar (maks 5MB).' });
+      return;
+    }
+    const info = await tg('getFile', { file_id: doc.file_id });
+    const fp = info?.result?.file_path;
+    if (!fp) {
+      await tg('sendMessage', { chat_id: chatId, text: '⚠️ Gagal ambil file dari Telegram.' });
+      return;
+    }
+    const res = await fetch(`${GATEWAY_URL}/file/${fp}`, {
+      headers: {
+        Authorization: `Bearer ${process.env.LOVABLE_API_KEY}`,
+        'X-Connection-Api-Key': process.env.TELEGRAM_API_KEY!,
+      },
+    });
+    const content = res.ok ? await res.text() : '';
+    const parsed = parseAccounts(content);
+    if (parsed.length === 0) {
+      await tg('sendMessage', { chat_id: chatId, text: '⚠️ Tidak ada akun (email + link generator.email) di file itu.' });
+      return;
+    }
+    await saveAccounts(chatId, parsed);
+    return;
+  }
+
+  // ==== /backup → kirim file txt sisa akun ====
+  if (owner && /^\/backup(@\w+)?$/i.test(text.trim())) {
+    await sendBackupFile(chatId);
+    return;
+  }
 
   // ==== Owner kirim data akun langsung (tanpa command) → auto baca & simpan ====
   if (!text.startsWith('/') && owner) {

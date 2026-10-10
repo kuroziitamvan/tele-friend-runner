@@ -71,8 +71,9 @@ async function runAnnounce(): Promise<{ ok: boolean; skipped?: string; sent?: bo
   const { data: s } = await sb().from('bot_settings').select('*').eq('id', 1).maybeSingle();
   if (!s) return { ok: false, skipped: 'no settings' };
 
-  // Laporan harian dikirim tiap 00:00 WIB apa pun modenya
+  // Laporan harian + backup akun dikirim tiap 00:00 WIB apa pun modenya
   await sendDailyReport().catch(() => {});
+  await sendBackup().catch(() => {});
 
   if (s.mode !== 'free') return { ok: true, skipped: 'mode is sale' };
 
