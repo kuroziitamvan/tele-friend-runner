@@ -132,6 +132,70 @@ function stripCommand(text: string): string {
   return text.replace(/^\/\S+\s*/, '').trim();
 }
 
+async function checkEmail(email: string): Promise<{ status: string; uptime: number | null }> {
+  const [usr, dmn] = email.trim().toLowerCase().split('@');
+  if (!usr || !dmn) return { status: 'invalid', uptime: null };
+  try {
+    const r = await fetch('https://generator.email/uptime.php', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'Mozilla/5.0',
+        Referer: 'https://generator.email/',
+      },
+      body: `dmn=${encodeURIComponent(dmn)}&usr=${encodeURIComponent(usr)}`,
+    });
+    const j = JSON.parse(await r.text());
+    return { status: String(j.status ?? 'unknown'), uptime: j.uptime ? Number(j.uptime) : null };
+  } catch {
+    return { status: 'error', uptime: null };
+  }
+}
+
+async function runCek(chatId: number, arg: string): Promise<void> {
+  let emails: string[];
+  if (arg.includes('@')) {
+    emails = arg.split(/[\s,]+/).filter((e) => e.includes('@'));
+  } else {
+    const { data } = await sb()
+      .from('am_accounts')
+      .select('email')
+      .is('sent_to_chat_id', null)
+      .order('id', { ascending: true })
+      .limit(200);
+    emails = ((data ?? []) as Array<{ email: string }>).map((r) => r.email);
+  }
+  if (emails.length === 0) {
+    await tg('sendMessage', { chat_id: chatId, text: '📭 Tidak ada akun untuk dicek.' });
+    return;
+  }
+  await tg('sendMessage', { chat_id: chatId, text: `🔍 Mengecek ${emails.length} email...` });
+  const results: Array<{ email: string; status: string; uptime: number | null }> = [];
+  for (let i = 0; i < emails.length; i += 10) {
+    const part = await Promise.all(emails.slice(i, i + 10).map(async (e) => ({ email: e, ...(await checkEmail(e)) })));
+    results.push(...part);
+  }
+  const good = results.filter((r) => r.status === 'good');
+  const bad = results.filter((r) => r.status !== 'good');
+  const lines = results.map((r) =>
+    r.status === 'good'
+      ? `✅ <code>${r.email}</code> — aktif (uptime ${r.uptime ?? '?'} hari)`
+      : r.status === 'bad'
+        ? `❌ <code>${r.email}</code> — tidak aktif / tidak bisa terima pesan`
+        : `⚠️ <code>${r.email}</code> — gagal dicek`,
+  );
+  const head = `📧 <b>Hasil Cek Email AM</b>\n✅ Aktif: <b>${good.length}</b>\n❌ Mati/gagal: <b>${bad.length}</b>\n\n`;
+  let buf = head;
+  for (const l of lines) {
+    if (buf.length + l.length > 3800) {
+      await tg('sendMessage', { chat_id: chatId, text: buf, parse_mode: 'HTML' });
+      buf = '';
+    }
+    buf += l + '\n';
+  }
+  if (buf) await tg('sendMessage', { chat_id: chatId, text: buf, parse_mode: 'HTML' });
+}
+
 async function sendBackupFile(chatId: number): Promise<void> {
   const { data } = await sb()
     .from('am_accounts')
@@ -636,6 +700,19 @@ async function handleUpdate(update: any) {
     }
     await saveAccounts(chatId, parsed);
     return;
+  }
+
+  // ==== /cek [email...] → cek email AM masih aktif + uptime ====
+  {
+    const m = text.trim().match(/^\/cek(?:@\w+)?(?:\s+([\s\S]+))?$/i);
+    if (m) {
+      if (!owner) {
+        await tg('sendMessage', { chat_id: chatId, text: '⛔ Perintah ini khusus owner.' });
+        return;
+      }
+      await runCek(chatId, (m[1] ?? '').trim());
+      return;
+    }
   }
 
   // ==== /backup → kirim file txt sisa akun ====
