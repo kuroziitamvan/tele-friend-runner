@@ -24,7 +24,31 @@ function sb(): any {
   return _sb;
 }
 
+// Saat tombol menu dipencet: pesan balasan pertama MENGEDIT pesan menu (bukan kirim baru) + tombol Back
+let _editTarget: { chat_id: number; message_id: number; isPhoto: boolean; back: boolean } | null = null;
+
 async function tg(method: string, body: unknown) {
+  const t = _editTarget;
+  const bb = body as Record<string, any>;
+  if (t && method === 'sendMessage' && bb?.chat_id === t.chat_id) {
+    _editTarget = null;
+    const kb = (bb.reply_markup?.inline_keyboard as unknown[][] | undefined) ?? [];
+    const reply_markup = {
+      inline_keyboard: t.back ? [...kb, [{ text: '⬅️ Kembali ke Menu', callback_data: 'cmd:/listfitur' }]] : kb,
+    };
+    const text = String(bb.text ?? '');
+    const r = t.isPhoto
+      ? text.length <= 1024
+        ? await rawTg('editMessageCaption', { chat_id: t.chat_id, message_id: t.message_id, caption: text, parse_mode: bb.parse_mode, reply_markup })
+        : { ok: false }
+      : await rawTg('editMessageText', { chat_id: t.chat_id, message_id: t.message_id, text, parse_mode: bb.parse_mode, reply_markup, link_preview_options: { is_disabled: true } });
+    if (r?.ok || /not modified/i.test(r?.description ?? '')) return { ok: true, result: { message_id: t.message_id } };
+    return rawTg(method, { ...bb, reply_markup });
+  }
+  return rawTg(method, body);
+}
+
+async function rawTg(method: string, body: unknown) {
   const res = await fetch(`${GATEWAY_URL}/${method}`, {
     method: 'POST',
     headers: {
