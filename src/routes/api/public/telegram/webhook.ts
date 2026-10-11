@@ -343,52 +343,72 @@ async function sendAccountsTo(
   return { sukses, gagal, sisa: sisa ?? 0, kirim: list.length };
 }
 
+// Tombol bergaya (Bot API terbaru: style primary/success/danger)
+type Btn = { text: string; callback_data?: string; url?: string; style?: 'primary' | 'success' | 'danger' };
+const b = (text: string, cmd: string, style?: Btn['style']): Btn => ({ text, callback_data: `cmd:${cmd}`, ...(style ? { style } : {}) });
+const ownerBtn: Btn = { text: '💬 Hubungi Owner', url: 'https://t.me/jeperiy' };
+
 function menuOwner() {
   return (
-    `📋 <b>Menu Owner</b>\n\n` +
-    `👤 <b>User</b>\n` +
-    `/start — daftar ke bot\n` +
-    `/akun (jumlah) — ambil akun untuk diri sendiri\n` +
-    `/free — klaim akun gratis (saat mode free)\n` +
-    `/cara — lihat cara pakai akun AM\n\n` +
-    `🛒 <b>Seller & Owner</b>\n` +
-    `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n` +
-    `/listfitur — lihat menu ini\n\n` +
-    `👑 <b>Owner only</b>\n` +
-    `/mode — lihat mode aktif\n` +
-    `/mode free | /mode sale — ganti mode\n` +
-    `/setfree channel=@x min=2 max=4 limit=12 — atur mode free\n` +
-    `/setcara &lt;teks&gt; — atur teks cara pakai\n` +
-    `/histfree [today|N|all] — histori klaim free\n` +
-    `/addakun — tambah stok akun\n` +
-    `/listakun — cek stok\n` +
-    `/addseller (@user atau user_id) — angkat seller\n` +
-    `/removeseller (@user atau user_id) — hapus seller\n` +
-    `/listseller — daftar seller`
+    `╭─── 👑 <b>PANEL OWNER</b> ───╮\n` +
+    `<i>Kontrol penuh bot Alight Motion</i>\n\n` +
+    `<b>👤 User</b>\n<blockquote expandable>` +
+    `/start — daftar ke bot\n/akun (jumlah) — ambil akun\n/free — klaim akun gratis\n/cara — cara pakai akun AM</blockquote>\n` +
+    `<b>🛒 Seller & Owner</b>\n<blockquote expandable>` +
+    `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n/listfitur — lihat menu ini</blockquote>\n` +
+    `<b>⚙️ Pengaturan</b>\n<blockquote expandable>` +
+    `/mode free | sale — ganti mode\n/setfree channel=@x min=2 max=4 limit=12\n/setcara &lt;teks&gt; — teks cara pakai\n/histfree [today|N|all] — histori klaim free</blockquote>\n` +
+    `<b>📦 Stok & Akun</b>\n<blockquote expandable>` +
+    `/addakun — tambah akun (teks / file .txt)\n/listakun — cek stok\n/cek [email] — cek email aktif (buang yang mati)\n/backup — file txt sisa akun</blockquote>\n` +
+    `<b>🧑‍💼 Seller</b>\n<blockquote expandable>` +
+    `/addseller (@user/id)\n/removeseller (@user/id)\n/listseller</blockquote>`
   );
+}
+function menuOwnerKb() {
+  return {
+    inline_keyboard: [
+      [b('📦 Stok', '/listakun', 'primary'), b('🔍 Cek Email', '/cek', 'success')],
+      [b('💾 Backup', '/backup', 'primary'), b('📊 Histori Free', '/histfree today')],
+      [b('⚙️ Mode', '/mode'), b('🧑‍💼 Seller', '/listseller')],
+      [b('➕ Tambah Akun', '/addakun', 'success')],
+    ],
+  };
 }
 function menuSeller() {
   return (
-    `📋 <b>Menu Seller</b>\n\n` +
-    `/start — daftar ke bot\n` +
-    `/akun (jumlah) — ambil akun untuk diri sendiri\n` +
-    `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n` +
-    `/cara — lihat cara pakai akun AM\n` +
-    `/listfitur — lihat menu ini\n\n` +
-    `⚠️ <b>Limit harian seller: ${SELLER_DAILY_LIMIT} akun</b> (reset jam 00:00 WIB). Melewati = warning + laporan ke owner.`
+    `╭─── 🛒 <b>PANEL SELLER</b> ───╮\n\n` +
+    `<blockquote>/akun (jumlah) — ambil akun\n/kirimakun (jumlah) (@user) — kirim ke user\n/cara — cara pakai akun AM</blockquote>\n` +
+    `⚠️ <b>Limit harian: ${SELLER_DAILY_LIMIT} akun</b>\n<i>Reset 00:00 WIB. Melewati limit = warning + laporan ke owner.</i>`
   );
+}
+function menuSellerKb() {
+  return {
+    inline_keyboard: [
+      [b('🎁 Ambil 1 Akun', '/akun 1', 'success'), b('📖 Cara Pakai', '/cara', 'primary')],
+      [ownerBtn],
+    ],
+  };
 }
 function menuUserFree(s: BotSettings) {
   return (
-    `📋 <b>Menu Free</b>\n\n` +
-    `/free — klaim akun gratis (${s.free_accounts_min}-${s.free_accounts_max} akun)\n` +
-    `/cara — cara pakai akun AM\n\n` +
-    `Syarat: follow channel <b>${s.free_channel}</b>.\n` +
-    `Limit: ${s.free_daily_limit} orang per hari (reset 00:00 WIB).`
+    `╭─── 🎁 <b>MODE FREE AKTIF</b> ───╮\n\n` +
+    `Klaim <b>${s.free_accounts_min}-${s.free_accounts_max} akun</b> Alight Motion gratis!\n\n` +
+    `<blockquote><b>Syarat:</b> follow ${s.free_channel}\n<b>Kuota:</b> ${s.free_daily_limit} orang / hari\n<b>Reset:</b> 00:00 WIB</blockquote>`
   );
 }
+function menuUserFreeKb(s: BotSettings) {
+  return {
+    inline_keyboard: [
+      [b('🎁 Klaim Gratis', '/free', 'success')],
+      [{ text: '📢 Follow Channel', url: `https://t.me/${s.free_channel.replace(/^@/, '')}` }, b('📖 Cara Pakai', '/cara', 'primary')],
+    ],
+  };
+}
 function menuUser() {
-  return `📋 <b>Menu</b>\n\n/start — daftar ke bot\n/cara — cara pakai akun\n\nHubungi owner untuk mendapatkan akses akun.`;
+  return `╭─── 📋 <b>MENU</b> ───╮\n\n<blockquote>/start — daftar ke bot\n/cara — cara pakai akun</blockquote>\nHubungi owner untuk mendapatkan akses akun.`;
+}
+function menuUserKb() {
+  return { inline_keyboard: [[b('📖 Cara Pakai', '/cara', 'primary'), ownerBtn]] };
 }
 
 
@@ -640,6 +660,14 @@ async function handleUpdate(update: any) {
   if (update.callback_query) {
     const cq = update.callback_query;
     const data = (cq.data as string | undefined) ?? '';
+    // Tombol menu → jalankan perintah seolah user mengetik
+    if (data.startsWith('cmd:') && cq.message?.chat?.id) {
+      await tg('answerCallbackQuery', { callback_query_id: cq.id });
+      await handleUpdate({
+        message: { chat: cq.message.chat, from: cq.from, text: data.slice(4) },
+      });
+      return;
+    }
     if (data === 'refresh_announce' && cq.message?.chat?.id && cq.message?.message_id) {
       const s = await getSettings();
       const { text, markup } = await renderAnnounce(s);
@@ -831,8 +859,15 @@ async function handleUpdate(update: any) {
       `Role: <b>${role}</b>\nUser ID: <code>${userId}</code>\n` +
       `Username: <b>${username ? '@' + username : '(tidak ada — pakai User ID)'}</b>` +
       hint;
+    const mainBtns: Btn[][] = owner
+      ? [[b('👑 Panel Owner', '/listfitur', 'primary')], [b('📦 Stok', '/listakun'), b('🔍 Cek Email', '/cek', 'success')]]
+      : seller
+        ? [[b('🛒 Panel Seller', '/listfitur', 'primary')], [b('🎁 Ambil 1 Akun', '/akun 1', 'success')]]
+        : settings.mode === 'free'
+          ? [[b('🎁 Klaim Akun Gratis', '/free', 'success')], [b('📖 Cara Pakai', '/cara', 'primary'), b('📋 Menu', '/listfitur')]]
+          : [[b('📋 Menu', '/listfitur', 'primary'), b('📖 Cara Pakai', '/cara')]];
     const reply_markup = {
-      inline_keyboard: [[{ text: '👑 Owner: @jeperiy', url: 'https://t.me/jeperiy' }]],
+      inline_keyboard: [...mainBtns, [{ text: '👑 Owner: @jeperiy', url: 'https://t.me/jeperiy' }]],
     };
     const photoRes = await sendPhoto(
       chatId,
@@ -853,10 +888,10 @@ async function handleUpdate(update: any) {
   }
 
   if (cmd === '/listfitur' || cmd === '/help' || cmd === '/menu') {
-    if (owner) { await sendMessage(chatId, menuOwner()); return; }
-    if (seller) { await sendMessage(chatId, menuSeller()); return; }
-    if (settings.mode === 'free') { await sendMessage(chatId, menuUserFree(settings)); return; }
-    await sendMessage(chatId, menuUser());
+    if (owner) { await sendMessage(chatId, menuOwner(), { reply_markup: menuOwnerKb() }); return; }
+    if (seller) { await sendMessage(chatId, menuSeller(), { reply_markup: menuSellerKb() }); return; }
+    if (settings.mode === 'free') { await sendMessage(chatId, menuUserFree(settings), { reply_markup: menuUserFreeKb(settings) }); return; }
+    await sendMessage(chatId, menuUser(), { reply_markup: menuUserKb() });
     return;
   }
 
