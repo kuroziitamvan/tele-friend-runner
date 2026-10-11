@@ -177,6 +177,18 @@ async function runCek(chatId: number, arg: string): Promise<void> {
   }
   const good = results.filter((r) => r.status === 'good');
   const bad = results.filter((r) => r.status !== 'good');
+  // Email yang pasti mati (status 'bad') langsung dibuang dari stok (yang belum terkirim)
+  const dead = results.filter((r) => r.status === 'bad').map((r) => r.email);
+  let removed = 0;
+  if (dead.length) {
+    const { data: del } = await sb()
+      .from('am_accounts')
+      .delete()
+      .in('email', dead)
+      .is('sent_to_chat_id', null)
+      .select('id');
+    removed = (del ?? []).length;
+  }
   const lines = results.map((r) =>
     r.status === 'good'
       ? `✅ <code>${r.email}</code> — aktif (uptime ${r.uptime ?? '?'} hari)`
