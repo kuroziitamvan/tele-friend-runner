@@ -859,8 +859,15 @@ async function handleUpdate(update: any) {
       `Role: <b>${role}</b>\nUser ID: <code>${userId}</code>\n` +
       `Username: <b>${username ? '@' + username : '(tidak ada — pakai User ID)'}</b>` +
       hint;
+    const mainBtns: Btn[][] = owner
+      ? [[b('👑 Panel Owner', '/listfitur', 'primary')], [b('📦 Stok', '/listakun'), b('🔍 Cek Email', '/cek', 'success')]]
+      : seller
+        ? [[b('🛒 Panel Seller', '/listfitur', 'primary')], [b('🎁 Ambil 1 Akun', '/akun 1', 'success')]]
+        : settings.mode === 'free'
+          ? [[b('🎁 Klaim Akun Gratis', '/free', 'success')], [b('📖 Cara Pakai', '/cara', 'primary'), b('📋 Menu', '/listfitur')]]
+          : [[b('📋 Menu', '/listfitur', 'primary'), b('📖 Cara Pakai', '/cara')]];
     const reply_markup = {
-      inline_keyboard: [[{ text: '👑 Owner: @jeperiy', url: 'https://t.me/jeperiy' }]],
+      inline_keyboard: [...mainBtns, [{ text: '👑 Owner: @jeperiy', url: 'https://t.me/jeperiy' }]],
     };
     const photoRes = await sendPhoto(
       chatId,
@@ -881,10 +888,10 @@ async function handleUpdate(update: any) {
   }
 
   if (cmd === '/listfitur' || cmd === '/help' || cmd === '/menu') {
-    if (owner) { await sendMessage(chatId, menuOwner()); return; }
-    if (seller) { await sendMessage(chatId, menuSeller()); return; }
-    if (settings.mode === 'free') { await sendMessage(chatId, menuUserFree(settings)); return; }
-    await sendMessage(chatId, menuUser());
+    if (owner) { await sendMessage(chatId, menuOwner(), { reply_markup: menuOwnerKb() }); return; }
+    if (seller) { await sendMessage(chatId, menuSeller(), { reply_markup: menuSellerKb() }); return; }
+    if (settings.mode === 'free') { await sendMessage(chatId, menuUserFree(settings), { reply_markup: menuUserFreeKb(settings) }); return; }
+    await sendMessage(chatId, menuUser(), { reply_markup: menuUserKb() });
     return;
   }
 
