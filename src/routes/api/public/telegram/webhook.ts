@@ -156,6 +156,106 @@ function stripCommand(text: string): string {
   return text.replace(/^\/\S+\s*/, '').trim();
 }
 
+// ===== Cari preset AM di komentar TikTok =====
+async function resolveTiktokId(link: string): Promise<string | null> {
+  const direct = link.match(/\/video\/(\d{8,})/) ?? link.match(/[?&]item_id=(\d{8,})/);
+  if (direct) return direct[1];
+  try {
+    const r = await fetch(link, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const m = r.url.match(/\/video\/(\d{8,})/);
+    if (m) return m[1];
+    const html = await r.text();
+    return html.match(/\/video\/(\d{8,})/)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchTiktokComments(id: string): Promise<string[]> {
+  const out: string[] = [];
+  // Sumber 1: API web TikTok
+  let cursor = 0;
+  for (let i = 0; i < 8; i++) {
+    try {
+      const r = await fetch(`https://www.tiktok.com/api/comment/list/?aid=1988&aweme_id=${id}&count=50&cursor=${cursor}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.tiktok.com/' },
+      });
+      const j: any = await r.json();
+      const cs = (j?.comments ?? []) as any[];
+      for (const c of cs) {
+        if (c?.text) out.push(c.text);
+        for (const rc of c?.reply_comment ?? []) if (rc?.text) out.push(rc.text);
+      }
+      if (!j?.has_more || cs.length === 0) break;
+      cursor = j.cursor;
+    } catch { break; }
+  }
+  if (out.length) return out;
+  // Sumber 2 (cadangan): tikwm
+  cursor = 0;
+  for (let i = 0; i < 6; i++) {
+    try {
+      const r = await fetch(`https://www.tikwm.com/api/comment/list?url=${encodeURIComponent(`https://www.tiktok.com/@x/video/${id}`)}&count=50&cursor=${cursor}`);
+      const j: any = await r.json();
+      const cs = (j?.data?.comments ?? []) as any[];
+      for (const c of cs) if (c?.text) out.push(c.text);
+      if (!j?.data?.hasMore || cs.length === 0) break;
+      cursor = j.data.cursor;
+      await new Promise((res) => setTimeout(res, 1100));
+    } catch { break; }
+  }
+  return out;
+}
+
+function extractPresets(texts: string[]): { am: string[]; xml: string[] } {
+  const am = new Set<string>();
+  const xml = new Set<string>();
+  for (const t of texts) {
+    for (const u of t.match(/https?:\/\/[^\s<>"']+/gi) ?? []) {
+      const clean = u.replace(/[).,!]+$/, '');
+      if (/alightcreative\.com\/am/i.test(clean)) am.add(clean);
+      else if (/xml/i.test(clean) || /xml/i.test(t)) xml.add(clean);
+    }
+  }
+  return { am: [...am], xml: [...xml] };
+}
+
+async function runPreset(chatId: number, link: string): Promise<void> {
+  if (!/tiktok\.com/i.test(link)) {
+    await tg('sendMessage', { chat_id: chatId, parse_mode: 'HTML', text: '⚠️ Kirim link video TikTok.\nContoh: <code>/preset https://vt.tiktok.com/xxxx</code>' });
+    return;
+  }
+  const id = await resolveTiktokId(link);
+  if (!id) {
+    await tg('sendMessage', { chat_id: chatId, text: '⚠️ Link video TikTok tidak valid / tidak bisa dibuka.' });
+    return;
+  }
+  const found = extractPresets(await fetchTiktokComments(id));
+  const total = found.am.length + found.xml.length;
+  if (total === 0) {
+    await tg('sendMessage', { chat_id: chatId, parse_mode: 'HTML', text: '🔍 <b>Preset tidak ditemukan</b>\nTidak ada link alightcreative.com/am atau link XML di komentar video ini.' });
+    return;
+  }
+  const items = [
+    ...found.am.slice(0, 10).map((u) => ({ u, kind: 'am' as const })),
+    ...found.xml.slice(0, 10).map((u) => ({ u, kind: 'xml' as const })),
+  ];
+  const lines = items.map((it, i) => `${i + 1}. ${it.kind === 'am' ? '🎬 Preset AM' : '📄 XML'}\n<code>${it.u}</code>`).join('\n\n');
+  const keyboard = items.map((it, i) => [
+    it.kind === 'am'
+      ? { text: `📲 ${i + 1}. Buka di AM`, url: it.u, style: 'success' }
+      : { text: `🔗 ${i + 1}. Buka XML`, url: it.u, style: 'primary' },
+    { text: '📋 Copy', copy_text: { text: it.u } },
+  ]);
+  await tg('sendMessage', {
+    chat_id: chatId,
+    parse_mode: 'HTML',
+    text: `✨ <b>Preset ditemukan!</b>\n🎬 AM: <b>${found.am.length}</b> · 📄 XML: <b>${found.xml.length}</b>\n\n<blockquote expandable>${lines}</blockquote>`,
+    link_preview_options: { is_disabled: true },
+    reply_markup: { inline_keyboard: keyboard },
+  });
+}
+
 async function checkEmail(email: string): Promise<{ status: string; uptime: number | null }> {
   const [usr, dmn] = email.trim().toLowerCase().split('@');
   if (!usr || !dmn) return { status: 'invalid', uptime: null };
@@ -417,13 +517,13 @@ function menuUserFree(s: BotSettings) {
   return (
     `╭─── 🎁 <b>MODE FREE AKTIF</b> ───╮\n\n` +
     `Klaim <b>${s.free_accounts_min}-${s.free_accounts_max} akun</b> Alight Motion gratis!\n\n` +
-    `<blockquote><b>Syarat:</b> follow ${s.free_channel}\n<b>Kuota:</b> ${s.free_daily_limit} orang / hari\n<b>Reset:</b> 00:00 WIB</blockquote>`
+    `🎬 Cari preset: <code>/preset (link TikTok)</code>\n\n<blockquote><b>Syarat:</b> follow ${s.free_channel}\n<b>Kuota:</b> ${s.free_daily_limit} orang / hari\n<b>Reset:</b> 00:00 WIB</blockquote>`
   );
 }
 function menuUserFreeKb(s: BotSettings) {
   return {
     inline_keyboard: [
-      [b('🎁 Klaim Gratis', '/free', 'success')],
+      [b('🎁 Klaim Gratis', '/free', 'success'), b('🎬 Cari Preset', '/preset', 'primary')],
       [{ text: '📢 Follow Channel', url: `https://t.me/${s.free_channel.replace(/^@/, '')}` }, b('📖 Cara Pakai', '/cara', 'primary')],
     ],
   };
@@ -905,6 +1005,21 @@ async function handleUpdate(update: any) {
     return;
   }
 
+
+  if (cmd === '/preset') {
+    if (settings.mode !== 'free' && !owner) {
+      await sendMessage(chatId, '❌ Fitur /preset hanya tersedia saat mode <b>FREE</b>.');
+      return;
+    }
+    const link = text.trim().split(/\s+/)[1] ?? '';
+    if (!link) {
+      await sendMessage(chatId, '🎬 <b>Cari Preset AM</b>\nKirim: <code>/preset (link video TikTok)</code>\nBot akan cari link preset Alight Motion & XML di komentarnya.');
+      return;
+    }
+    await sendMessage(chatId, '🔍 Mencari preset di komentar video...');
+    await runPreset(chatId, link);
+    return;
+  }
 
   if (cmd === '/cara') {
     await sendMessage(chatId, settings.free_instructions);
