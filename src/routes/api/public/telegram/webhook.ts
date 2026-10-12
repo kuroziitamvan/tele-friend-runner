@@ -214,7 +214,6 @@ function extractPresets(texts: string[]): { am: string[]; xml: string[] } {
     for (const u of t.match(/https?:\/\/[^\s<>"']+/gi) ?? []) {
       const clean = u.replace(/[).,!]+$/, '');
       if (/alightcreative\.com\/am/i.test(clean)) am.add(clean);
-      else if (/xml/i.test(clean) || /xml/i.test(t)) xml.add(clean);
     }
   }
   return { am: [...am], xml: [...xml] };
@@ -231,26 +230,23 @@ async function runPreset(chatId: number, link: string): Promise<void> {
     return;
   }
   const found = extractPresets(await fetchTiktokComments(id));
-  const total = found.am.length + found.xml.length;
+  const total = found.am.length;
   if (total === 0) {
-    await tg('sendMessage', { chat_id: chatId, parse_mode: 'HTML', text: '🔍 <b>Preset tidak ditemukan</b>\nTidak ada link alightcreative.com/am atau link XML di komentar video ini.' });
+    await tg('sendMessage', { chat_id: chatId, parse_mode: 'HTML', text: '🔍 <b>Preset tidak ditemukan</b>\nTidak ada link alightcreative.com/am di komentar video ini.' });
     return;
   }
   const items = [
     ...found.am.slice(0, 10).map((u) => ({ u, kind: 'am' as const })),
-    ...found.xml.slice(0, 10).map((u) => ({ u, kind: 'xml' as const })),
   ];
-  const lines = items.map((it, i) => `${i + 1}. ${it.kind === 'am' ? '🎬 Preset AM' : '📄 XML'}\n<code>${it.u}</code>`).join('\n\n');
+  const lines = items.map((it, i) => `${i + 1}. 🎬 Preset AM\n<code>${it.u}</code>`).join('\n\n');
   const keyboard = items.map((it, i) => [
-    it.kind === 'am'
-      ? { text: `📲 ${i + 1}. Buka di AM`, url: it.u, style: 'success' }
-      : { text: `🔗 ${i + 1}. Buka XML`, url: it.u, style: 'primary' },
+    { text: `📲 ${i + 1}. Buka di AM`, url: it.u, style: 'success' },
     { text: '📋 Copy', copy_text: { text: it.u } },
   ]);
   await tg('sendMessage', {
     chat_id: chatId,
     parse_mode: 'HTML',
-    text: `✨ <b>Preset ditemukan!</b>\n🎬 AM: <b>${found.am.length}</b> · 📄 XML: <b>${found.xml.length}</b>\n\n<blockquote expandable>${lines}</blockquote>`,
+    text: `✨ <b>Preset ditemukan!</b>\n🎬 Preset AM: <b>${found.am.length}</b>\n\n<blockquote expandable>${lines}</blockquote>`,
     link_preview_options: { is_disabled: true },
     reply_markup: { inline_keyboard: keyboard },
   });
@@ -1013,7 +1009,7 @@ async function handleUpdate(update: any) {
     }
     const link = text.trim().split(/\s+/)[1] ?? '';
     if (!link) {
-      await sendMessage(chatId, '🎬 <b>Cari Preset AM</b>\nKirim: <code>/preset (link video TikTok)</code>\nBot akan cari link preset Alight Motion & XML di komentarnya.');
+      await sendMessage(chatId, '🎬 <b>Cari Preset AM</b>\nKirim: <code>/preset (link video TikTok)</code>\nBot akan cari link preset Alight Motion di komentarnya.');
       return;
     }
     await sendMessage(chatId, '🔍 Mencari preset di komentar video...');
