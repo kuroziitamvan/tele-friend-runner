@@ -363,43 +363,44 @@ function parseAccounts(text: string): Array<{ email: string; login_url: string }
   const linkRe = /(?:https?:\/\/)?(?:www\.)?(?:generator\.email|maildropy\.com)\/\S+/gi;
   const emailRe = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
   const uniq = (arr: string[]) => [...new Set(arr.map((e) => e.toLowerCase()))];
+  const toUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u.replace(/^www\./i, '')}`);
 
+  // Pass 1: semua link di teks → email di dalam link langsung dipasangkan dgn link itu
+  const usedLinks = new Set<string>();
+  for (const raw of text.match(linkRe) ?? []) {
+    const cleaned = raw.replace(/[),.;]+$/g, '');
+    const url = toUrl(cleaned);
+    const inner = uniq([...url.matchAll(emailRe)].map((m) => m[0]));
+    for (const e of inner) {
+      if (!results.has(e)) results.set(e, url);
+    }
+    if (inner.length > 0) usedLinks.add(url);
+  }
+
+  // Pass 2: per baris — email yang belum punya link
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
     const links = (line.match(linkRe) ?? [])
-      .map((u) => u.replace(/[),.;]+$/g, ''))
-      .map((u) => (/^https?:\/\//i.test(u) ? u : `https://${u.replace(/^www\./i, '')}`));
+      .map((u) => toUrl(u.replace(/[),.;]+$/g, '')));
     const emails = uniq([...line.matchAll(emailRe)].map((m) => m[0]));
-    if (emails.length === 0) continue;
+    const pending = emails.filter((e) => !results.has(e));
+    if (pending.length === 0) continue;
 
     if (links.length === 0) {
       // Baris tanpa link: hanya kebaca kalau isinya memang daftar email (boleh nomor/bullet), bukan kalimat biasa
       const stripped = line.replace(emailRe, '').replace(/[\d\s.,;:|)\-–—*•]+/g, '');
       if (stripped.length > 0) continue;
-      for (const e of emails) {
-        if (!results.has(e)) results.set(e, `https://maildropy.com/${e}`);
-      }
+      for (const e of pending) results.set(e, `https://maildropy.com/${e}`);
       continue;
     }
 
-    // Email di dalam link → langsung dipasangkan dengan link itu
-    const usedLinks = new Set<number>();
-    for (let i = 0; i < links.length; i++) {
-      const inner = uniq([...(links[i].match(emailRe) ?? [])]);
-      for (const e of inner) {
-        if (!results.has(e)) results.set(e, links[i]);
-        usedLinks.add(i);
-      }
-    }
-    // Email berdiri sendiri di baris yang sama → pasangkan berurutan dengan link sisa, habis → otomatis
-    const linkEmails = new Set(links.flatMap((l) => uniq([...(l.match(emailRe) ?? [])])));
-    const standalone = emails.filter((e) => !linkEmails.has(e));
-    let li = 0;
-    for (const e of standalone) {
-      while (li < links.length && usedLinks.has(li)) li++;
-      const url = li < links.length ? links[li++] : `https://maildropy.com/${e}`;
-      if (!results.has(e)) results.set(e, url);
+    // Email berdiri sendiri di baris yang sama → pasangkan berurutan dengan link yang belum kepakai
+    const fresh = links.filter((l) => !usedLinks.has(l));
+    let i = 0;
+    for (const e of pending) {
+      const url = i < fresh.length ? fresh[i++] : `https://maildropy.com/${e}`;
+      results.set(e, url);
     }
   }
 
