@@ -342,6 +342,7 @@ async function sendBackupFile(chatId: number, captionTitle = '💾 Backup akun A
   const fd = new FormData();
   fd.append('chat_id', String(chatId));
   fd.append('caption', `${captionTitle}\n📦 Sisa stok: ${rows.length}\n⏱ ${stamp} WIB`);
+  fd.append('parse_mode', 'HTML');
   fd.append(
     'document',
     new Blob([body], { type: 'text/plain' }),
