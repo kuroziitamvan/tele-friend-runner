@@ -380,7 +380,7 @@ function parseAccounts(text: string): Array<{ email: string; login_url: string }
     const m = line.match(bareRe);
     if (m && m[1] && !results.has(m[1].toLowerCase())) {
       const email = m[1].toLowerCase();
-      results.set(email, `https://generator.email/${email}`);
+      results.set(email, `https://maildropy.com/${email}`);
     }
   }
 
