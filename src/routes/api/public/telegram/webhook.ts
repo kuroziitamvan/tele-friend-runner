@@ -360,27 +360,46 @@ async function sendBackupFile(chatId: number, captionTitle = '💾 Backup akun A
 
 function parseAccounts(text: string): Array<{ email: string; login_url: string }> {
   const results = new Map<string, string>();
-  const urlRe = /https?:\/\/\S*generator\.email\/\S+/gi;
+  const linkRe = /(?:https?:\/\/)?(?:www\.)?(?:generator\.email|maildropy\.com)\/\S+/gi;
   const emailRe = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+  const uniq = (arr: string[]) => [...new Set(arr.map((e) => e.toLowerCase()))];
 
-  // 1) Link generator.email yang ada di teks → email + link pasangannya
-  for (const u of text.match(urlRe) ?? []) {
-    const cleaned = u.replace(/[),.;]+$/g, '');
-    const m = cleaned.match(emailRe);
-    if (m && m[0]) {
-      const email = m[0].toLowerCase();
-      if (!results.has(email)) results.set(email, cleaned);
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const links = (line.match(linkRe) ?? [])
+      .map((u) => u.replace(/[),.;]+$/g, ''))
+      .map((u) => (/^https?:\/\//i.test(u) ? u : `https://${u.replace(/^www\./i, '')}`));
+    const emails = uniq([...line.matchAll(emailRe)].map((m) => m[0]));
+    if (emails.length === 0) continue;
+
+    if (links.length === 0) {
+      // Baris tanpa link: hanya kebaca kalau isinya memang daftar email (boleh nomor/bullet), bukan kalimat biasa
+      const stripped = line.replace(emailRe, '').replace(/[\d\s.,;:|)\-–—*•]+/g, '');
+      if (stripped.length > 0) continue;
+      for (const e of emails) {
+        if (!results.has(e)) results.set(e, `https://maildropy.com/${e}`);
+      }
+      continue;
     }
-  }
 
-  // 2) Baris yang isinya cuma email (boleh ada nomor/bullet) → link dibuat otomatis
-  const remaining = text.replace(urlRe, ' ');
-  const bareRe = /^\s*(?:\d+\s*[.)]\s*|[-*•]\s*)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\s*[.,;)]?\s*$/;
-  for (const line of remaining.split(/\r?\n/)) {
-    const m = line.match(bareRe);
-    if (m && m[1] && !results.has(m[1].toLowerCase())) {
-      const email = m[1].toLowerCase();
-      results.set(email, `https://maildropy.com/${email}`);
+    // Email di dalam link → langsung dipasangkan dengan link itu
+    const usedLinks = new Set<number>();
+    for (let i = 0; i < links.length; i++) {
+      const inner = uniq([...(links[i].match(emailRe) ?? [])]);
+      for (const e of inner) {
+        if (!results.has(e)) results.set(e, links[i]);
+        usedLinks.add(i);
+      }
+    }
+    // Email berdiri sendiri di baris yang sama → pasangkan berurutan dengan link sisa, habis → otomatis
+    const linkEmails = new Set(links.flatMap((l) => uniq([...(l.match(emailRe) ?? [])])));
+    const standalone = emails.filter((e) => !linkEmails.has(e));
+    let li = 0;
+    for (const e of standalone) {
+      while (li < links.length && usedLinks.has(li)) li++;
+      const url = li < links.length ? links[li++] : `https://maildropy.com/${e}`;
+      if (!results.has(e)) results.set(e, url);
     }
   }
 
