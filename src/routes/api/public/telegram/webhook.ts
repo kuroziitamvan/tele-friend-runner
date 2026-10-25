@@ -24,26 +24,21 @@ function sb(): any {
   return _sb;
 }
 
-// Saat tombol menu dipencet: pesan balasan pertama MENGEDIT pesan menu (bukan kirim baru) + tombol Back
-let _editTarget: { chat_id: number; message_id: number; isPhoto: boolean; back: boolean } | null = null;
+// Navigasi menu: hapus pesan sebelumnya lalu kirim pesan baru.
+// Hanya dipakai untuk balasan pertama callback; hasil tambahan tetap dikirim normal.
+let _editTarget: { chat_id: number; message_id: number; back: boolean } | null = null;
 
 async function tg(method: string, body: unknown) {
-  const t = _editTarget;
   const bb = body as Record<string, any>;
-  if (t && method === 'sendMessage' && bb?.chat_id === t.chat_id) {
+  const target = _editTarget;
+  if (target && method === 'sendMessage' && bb?.chat_id === target.chat_id) {
     _editTarget = null;
-    const kb = (bb.reply_markup?.inline_keyboard as unknown[][] | undefined) ?? [];
-    const reply_markup = {
-      inline_keyboard: t.back ? [...kb, [{ text: '⬅️ Kembali ke Menu', callback_data: 'cmd:/listfitur' }]] : kb,
-    };
-    const text = String(bb.text ?? '');
-    const r = t.isPhoto
-      ? text.length <= 1024
-        ? await rawTg('editMessageCaption', { chat_id: t.chat_id, message_id: t.message_id, caption: text, parse_mode: bb.parse_mode, reply_markup })
-        : { ok: false }
-      : await rawTg('editMessageText', { chat_id: t.chat_id, message_id: t.message_id, text, parse_mode: bb.parse_mode, reply_markup, link_preview_options: { is_disabled: true } });
-    if (r?.ok || /not modified/i.test(r?.description ?? '')) return { ok: true, result: { message_id: t.message_id } };
-    return rawTg(method, { ...bb, reply_markup });
+    const existing = (bb.reply_markup?.inline_keyboard as any[][] | undefined) ?? [];
+    const home = { text: '🏠 Back to Home', callback_data: 'cmd:/start' };
+    const hasHome = existing.some(row => row.some(btn => btn.callback_data === home.callback_data));
+    const reply_markup = { inline_keyboard: target.back && !hasHome ? [...existing, [home]] : existing };
+    await rawTg('deleteMessage', { chat_id: target.chat_id, message_id: target.message_id }).catch(() => {});
+    return rawTg('sendMessage', { ...bb, reply_markup });
   }
   return rawTg(method, body);
 }
@@ -835,9 +830,19 @@ async function handleUpdate(update: any) {
     // Tombol menu → jalankan perintah seolah user mengetik
     if (data.startsWith('cmd:') && cq.message?.chat?.id) {
       await tg('answerCallbackQuery', { callback_query_id: cq.id });
-      await handleUpdate({
-        message: { chat: cq.message.chat, from: cq.from, text: data.slice(4) },
-      });
+      const command = data.slice(4);
+      // /start mengirim photo, jadi hapus dulu sebelum membuat home baru.
+      if (command === '/start') {
+        await rawTg('deleteMessage', { chat_id: cq.message.chat.id, message_id: cq.message.message_id }).catch(() => {});
+        await handleUpdate({ message: { chat: cq.message.chat, from: cq.from, text: command, fromMenu: true } });
+      } else {
+        _editTarget = { chat_id: cq.message.chat.id, message_id: cq.message.message_id, back: true };
+        try {
+          await handleUpdate({ message: { chat: cq.message.chat, from: cq.from, text: command, fromMenu: true } });
+        } finally {
+          _editTarget = null;
+        }
+      }
       return;
     }
     if (data === 'refresh_announce' && cq.message?.chat?.id && cq.message?.message_id) {
@@ -996,6 +1001,7 @@ async function handleUpdate(update: any) {
       { pct: 100, bar: '▰▰▰▰▰▰▰▰▰▰' },
     ];
     const first = frames[0];
+    if (!msg.fromMenu) {
     const initial = await sendMessage(
       chatId,
       `🚀 <b>Booting bot...</b>\n<code>${first.bar}</code> ${first.pct}%`,
@@ -1017,6 +1023,8 @@ async function handleUpdate(update: any) {
       await tg('deleteMessage', { chat_id: chatId, message_id: loadingMsgId }).catch(() => {});
     }
 
+    }
+
     const role = owner ? '👑 Owner' : seller ? '🛒 Seller' : '👤 User';
     let hint: string;
     if (owner || seller) {
@@ -1027,7 +1035,7 @@ async function handleUpdate(update: any) {
       hint = `\n\nHubungi owner untuk mendapatkan akses akun.`;
     }
     const caption =
-      `Halo ${firstName ?? 'kak'}! 👋\n\n<b>Bot Alight Motion</b> siap.\n\n` +
+      `👋 <b>Halo ${firstName ?? 'kak'}!</b>\n\n<b>Bot Alight Motion</b> siap.\n\n` +
       `Role: <b>${role}</b>\nUser ID: <code>${userId}</code>\n` +
       `Username: <b>${username ? '@' + username : '(tidak ada — pakai User ID)'}</b>` +
       hint;
@@ -1041,7 +1049,7 @@ async function handleUpdate(update: any) {
     const reply_markup = {
       inline_keyboard: [...mainBtns, [{ text: '👑 Owner: @jeperiy', url: 'https://t.me/jeperiy' }]],
     };
-    const photoRes = await sendPhoto(
+    const photoRes = msg.fromMenu ? { ok: false } : await sendPhoto(
       chatId,
       'https://epsteinfiles.zelind4t.workers.dev/uploads/c44891.jpg',
       caption,
