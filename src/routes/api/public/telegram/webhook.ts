@@ -380,7 +380,7 @@ function parseAccounts(text: string): Array<{ email: string; login_url: string }
     const m = line.match(bareRe);
     if (m && m[1] && !results.has(m[1].toLowerCase())) {
       const email = m[1].toLowerCase();
-      results.set(email, `https://generator.email/${email}`);
+      results.set(email, `https://maildropy.com/${email}`);
     }
   }
 
@@ -1367,7 +1367,7 @@ async function handleUpdate(update: any) {
         chatId,
         '📥 <b>Kirim data akunnya sekarang</b>\n\n' +
         'Tempel saja datanya di chat ini (tanpa perlu command lagi). Bot otomatis baca & susun rapi.\n\n' +
-          'Boleh kirim:\n• email saja → bot otomatis bikin link login-nya\n• email + link generator.email\n• file .txt/.csv\n\n' +
+          'Boleh kirim:\n• email saja → bot otomatis bikin link maildropy.com-nya\n• email + link generator.email/maildropy\n• file .txt/.csv\n\n' +
           'Contoh:\n<code>email@x.com\nemail2@x.com\n\natau:\n1. email@x.com\nakses login: https://generator.email/email@x.com</code>\n\n' +
           'Boleh banyak akun sekaligus, format acak pun tetap kebaca.',
       );
