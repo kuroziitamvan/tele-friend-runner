@@ -328,7 +328,7 @@ async function runCek(chatId: number, arg: string): Promise<void> {
   if (buf) await tg('sendMessage', { chat_id: chatId, text: buf, parse_mode: 'HTML' });
 }
 
-async function sendBackupFile(chatId: number): Promise<void> {
+async function sendBackupFile(chatId: number, captionTitle = '💾 Backup akun AM', filename?: string): Promise<void> {
   const { data } = await sb()
     .from('am_accounts')
     .select('email, login_url')
@@ -341,8 +341,12 @@ async function sendBackupFile(chatId: number): Promise<void> {
     rows.map((r, i) => `${i + 1}. ${r.email}\n${r.login_url}`).join('\n\n');
   const fd = new FormData();
   fd.append('chat_id', String(chatId));
-  fd.append('caption', `💾 Backup akun AM\n📦 Sisa stok: ${rows.length}\n⏱ ${stamp} WIB`);
-  fd.append('document', new Blob([body], { type: 'text/plain' }), `backup-akun-am-${new Date().toISOString().slice(0, 10)}.txt`);
+  fd.append('caption', `${captionTitle}\n📦 Sisa stok: ${rows.length}\n⏱ ${stamp} WIB`);
+  fd.append(
+    'document',
+    new Blob([body], { type: 'text/plain' }),
+    filename ?? `backup-akun-am-${new Date().toISOString().slice(0, 10)}.txt`,
+  );
   await fetch(`${GATEWAY_URL}/sendDocument`, {
     method: 'POST',
     headers: {
