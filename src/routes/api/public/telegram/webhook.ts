@@ -358,17 +358,32 @@ async function sendBackupFile(chatId: number, captionTitle = '💾 Backup akun A
 }
 
 function parseAccounts(text: string): Array<{ email: string; login_url: string }> {
-  const results: Array<{ email: string; login_url: string }> = [];
+  const results = new Map<string, string>();
   const urlRe = /https?:\/\/\S*generator\.email\/\S+/gi;
   const emailRe = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-  const urls = text.match(urlRe) ?? [];
-  for (const u of urls) {
+
+  // 1) Link generator.email yang ada di teks → email + link pasangannya
+  for (const u of text.match(urlRe) ?? []) {
     const cleaned = u.replace(/[),.;]+$/g, '');
     const m = cleaned.match(emailRe);
-    if (m && m[0]) results.push({ email: m[0].toLowerCase(), login_url: cleaned });
+    if (m && m[0]) {
+      const email = m[0].toLowerCase();
+      if (!results.has(email)) results.set(email, cleaned);
+    }
   }
-  const seen = new Set<string>();
-  return results.filter((r) => (seen.has(r.email) ? false : (seen.add(r.email), true)));
+
+  // 2) Baris yang isinya cuma email (boleh ada nomor/bullet) → link dibuat otomatis
+  const remaining = text.replace(urlRe, ' ');
+  const bareRe = /^\s*(?:\d+\s*[.)]\s*|[-*•]\s*)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\s*[.,;)]?\s*$/;
+  for (const line of remaining.split(/\r?\n/)) {
+    const m = line.match(bareRe);
+    if (m && m[1] && !results.has(m[1].toLowerCase())) {
+      const email = m[1].toLowerCase();
+      results.set(email, `https://generator.email/${email}`);
+    }
+  }
+
+  return Array.from(results, ([email, login_url]) => ({ email, login_url }));
 }
 
 // Simpan akun hasil parsing + balas ringkasan rapi
