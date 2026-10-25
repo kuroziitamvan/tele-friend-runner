@@ -887,7 +887,7 @@ async function handleUpdate(update: any) {
     const content = res.ok ? await res.text() : '';
     const parsed = parseAccounts(content);
     if (parsed.length === 0) {
-      await tg('sendMessage', { chat_id: chatId, text: '⚠️ Tidak ada akun (email + link generator.email) di file itu.' });
+      await tg('sendMessage', { chat_id: chatId, text: '⚠️ Tidak ada akun (email) yang terbaca di file itu.' });
       return;
     }
     await saveAccounts(chatId, parsed);
