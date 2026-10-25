@@ -328,7 +328,7 @@ async function runCek(chatId: number, arg: string): Promise<void> {
   if (buf) await tg('sendMessage', { chat_id: chatId, text: buf, parse_mode: 'HTML' });
 }
 
-async function sendBackupFile(chatId: number): Promise<void> {
+async function sendBackupFile(chatId: number, captionTitle = '💾 Backup akun AM', filename?: string): Promise<void> {
   const { data } = await sb()
     .from('am_accounts')
     .select('email, login_url')
@@ -341,8 +341,13 @@ async function sendBackupFile(chatId: number): Promise<void> {
     rows.map((r, i) => `${i + 1}. ${r.email}\n${r.login_url}`).join('\n\n');
   const fd = new FormData();
   fd.append('chat_id', String(chatId));
-  fd.append('caption', `💾 Backup akun AM\n📦 Sisa stok: ${rows.length}\n⏱ ${stamp} WIB`);
-  fd.append('document', new Blob([body], { type: 'text/plain' }), `backup-akun-am-${new Date().toISOString().slice(0, 10)}.txt`);
+  fd.append('caption', `${captionTitle}\n📦 Sisa stok: ${rows.length}\n⏱ ${stamp} WIB`);
+  fd.append('parse_mode', 'HTML');
+  fd.append(
+    'document',
+    new Blob([body], { type: 'text/plain' }),
+    filename ?? `backup-akun-am-${new Date().toISOString().slice(0, 10)}.txt`,
+  );
   await fetch(`${GATEWAY_URL}/sendDocument`, {
     method: 'POST',
     headers: {
@@ -354,17 +359,32 @@ async function sendBackupFile(chatId: number): Promise<void> {
 }
 
 function parseAccounts(text: string): Array<{ email: string; login_url: string }> {
-  const results: Array<{ email: string; login_url: string }> = [];
+  const results = new Map<string, string>();
   const urlRe = /https?:\/\/\S*generator\.email\/\S+/gi;
   const emailRe = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-  const urls = text.match(urlRe) ?? [];
-  for (const u of urls) {
+
+  // 1) Link generator.email yang ada di teks → email + link pasangannya
+  for (const u of text.match(urlRe) ?? []) {
     const cleaned = u.replace(/[),.;]+$/g, '');
     const m = cleaned.match(emailRe);
-    if (m && m[0]) results.push({ email: m[0].toLowerCase(), login_url: cleaned });
+    if (m && m[0]) {
+      const email = m[0].toLowerCase();
+      if (!results.has(email)) results.set(email, cleaned);
+    }
   }
-  const seen = new Set<string>();
-  return results.filter((r) => (seen.has(r.email) ? false : (seen.add(r.email), true)));
+
+  // 2) Baris yang isinya cuma email (boleh ada nomor/bullet) → link dibuat otomatis
+  const remaining = text.replace(urlRe, ' ');
+  const bareRe = /^\s*(?:\d+\s*[.)]\s*|[-*•]\s*)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\s*[.,;)]?\s*$/;
+  for (const line of remaining.split(/\r?\n/)) {
+    const m = line.match(bareRe);
+    if (m && m[1] && !results.has(m[1].toLowerCase())) {
+      const email = m[1].toLowerCase();
+      results.set(email, `https://generator.email/${email}`);
+    }
+  }
+
+  return Array.from(results, ([email, login_url]) => ({ email, login_url }));
 }
 
 // Simpan akun hasil parsing + balas ringkasan rapi
@@ -409,6 +429,18 @@ async function saveAccounts(
   );
   for (const c of chunks) {
     await sendMessage(chatId, `📋 <b>Daftar akun baru</b>\n\n${c}`);
+  }
+
+  // File update rapih (semua akun sisa stok) ke owner tiap ada penambahan/perubahan
+  if (added > 0) {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
+    for (const oid of [...new Set([...OWNER_IDS, chatId])]) {
+      await sendBackupFile(
+        oid,
+        '📦 <b>Update data akun AM</b>\n✅ Akun baru sudah masuk stok',
+        `update-akun-am-${stamp}.txt`,
+      ).catch(() => {});
+    }
   }
 }
 
@@ -855,7 +887,7 @@ async function handleUpdate(update: any) {
     const content = res.ok ? await res.text() : '';
     const parsed = parseAccounts(content);
     if (parsed.length === 0) {
-      await tg('sendMessage', { chat_id: chatId, text: '⚠️ Tidak ada akun (email + link generator.email) di file itu.' });
+      await tg('sendMessage', { chat_id: chatId, text: '⚠️ Tidak ada akun (email) yang terbaca di file itu.' });
       return;
     }
     await saveAccounts(chatId, parsed);
@@ -1334,15 +1366,16 @@ async function handleUpdate(update: any) {
       await sendMessage(
         chatId,
         '📥 <b>Kirim data akunnya sekarang</b>\n\n' +
-          'Tempel saja datanya di chat ini (tanpa perlu command lagi). Bot otomatis baca & susun rapi.\n\n' +
-          'Contoh:\n<code>1. email@x.com\nakses login: https://generator.email/email@x.com\n\n2. email2@x.com\nhttps://generator.email/email2@x.com</code>\n\n' +
+        'Tempel saja datanya di chat ini (tanpa perlu command lagi). Bot otomatis baca & susun rapi.\n\n' +
+          'Boleh kirim:\n• email saja → bot otomatis bikin link login-nya\n• email + link generator.email\n• file .txt/.csv\n\n' +
+          'Contoh:\n<code>email@x.com\nemail2@x.com\n\natau:\n1. email@x.com\nakses login: https://generator.email/email@x.com</code>\n\n' +
           'Boleh banyak akun sekaligus, format acak pun tetap kebaca.',
       );
       return;
     }
     const parsed = parseAccounts(payload);
     if (parsed.length === 0) {
-      await sendMessage(chatId, '⚠️ Tidak ada pasangan email + link generator.email yang terbaca.');
+      await sendMessage(chatId, '⚠️ Tidak ada akun (email) yang terbaca dari data itu.');
       return;
     }
     await saveAccounts(chatId, parsed);
