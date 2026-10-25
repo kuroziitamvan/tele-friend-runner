@@ -429,6 +429,18 @@ async function saveAccounts(
   for (const c of chunks) {
     await sendMessage(chatId, `📋 <b>Daftar akun baru</b>\n\n${c}`);
   }
+
+  // File update rapih (semua akun sisa stok) ke owner tiap ada penambahan/perubahan
+  if (added > 0) {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
+    for (const oid of [...new Set([...OWNER_IDS, chatId])]) {
+      await sendBackupFile(
+        oid,
+        '📦 <b>Update data akun AM</b>\n✅ Akun baru sudah masuk stok',
+        `update-akun-am-${stamp}.txt`,
+      ).catch(() => {});
+    }
+  }
 }
 
 
