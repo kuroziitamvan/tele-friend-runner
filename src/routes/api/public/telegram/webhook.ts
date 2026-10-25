@@ -1375,7 +1375,7 @@ async function handleUpdate(update: any) {
     }
     const parsed = parseAccounts(payload);
     if (parsed.length === 0) {
-      await sendMessage(chatId, '⚠️ Tidak ada pasangan email + link generator.email yang terbaca.');
+      await sendMessage(chatId, '⚠️ Tidak ada akun (email) yang terbaca dari data itu.');
       return;
     }
     await saveAccounts(chatId, parsed);
