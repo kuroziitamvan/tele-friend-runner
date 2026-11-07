@@ -17,7 +17,7 @@ function webhookSecret(apiKey: string): string {
 function authorized(request: Request): boolean {
   const configured = process.env.CONTROL_PANEL_SECRET;
   const supplied = request.headers.get('x-control-secret') ?? '';
-  return Boolean(configured && supplied && safeEqual(configured, supplied));
+  return Boolean(configured && configured.length >= 32 && supplied && safeEqual(configured, supplied));
 }
 
 async function telegram(method: string, body?: Record<string, unknown>) {
