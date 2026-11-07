@@ -1,0 +1,61 @@
+CREATE TABLE public.user_roles (user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL, role text NOT NULL CHECK(role='admin'), PRIMARY KEY(user_id,role));
+GRANT SELECT ON public.user_roles TO authenticated;
+GRANT ALL ON public.user_roles TO service_role;
+ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_role ON public.user_roles FOR SELECT TO authenticated USING(user_id=auth.uid());
+CREATE FUNCTION public.control_is_admin() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=auth.uid() AND role='admin') $$;
+REVOKE ALL ON FUNCTION public.control_is_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.control_is_admin() TO authenticated;
+CREATE TABLE public.control_chats (chat_id bigint PRIMARY KEY, user_id bigint, username text, display_name text, chat_type text NOT NULL, first_seen timestamptz NOT NULL DEFAULT now(), last_seen timestamptz NOT NULL DEFAULT now(), message_count bigint NOT NULL DEFAULT 0);
+GRANT SELECT ON public.control_chats TO authenticated; GRANT ALL ON public.control_chats TO service_role;
+ALTER TABLE public.control_chats ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_read ON public.control_chats FOR SELECT TO authenticated USING(public.control_is_admin());
+CREATE INDEX control_chats_seen ON public.control_chats(last_seen DESC);
+CREATE TABLE public.control_users (user_id bigint PRIMARY KEY, username text, display_name text, first_seen timestamptz NOT NULL DEFAULT now(), last_seen timestamptz NOT NULL DEFAULT now(), message_count bigint NOT NULL DEFAULT 0);
+GRANT SELECT ON public.control_users TO authenticated; GRANT ALL ON public.control_users TO service_role;
+ALTER TABLE public.control_users ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_read ON public.control_users FOR SELECT TO authenticated USING(public.control_is_admin());
+CREATE TABLE public.control_events (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), level text NOT NULL CHECK(level IN ('info','warn','error')), source text NOT NULL, message text NOT NULL, details jsonb NOT NULL DEFAULT '{}');
+GRANT SELECT ON public.control_events TO authenticated; GRANT ALL ON public.control_events TO service_role;
+ALTER TABLE public.control_events ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_read ON public.control_events FOR SELECT TO authenticated USING(public.control_is_admin());
+CREATE INDEX control_events_time ON public.control_events(created_at DESC); CREATE INDEX control_events_level ON public.control_events(level,created_at DESC);
+CREATE TABLE public.control_updates (update_id bigint PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now());
+GRANT ALL ON public.control_updates TO service_role; ALTER TABLE public.control_updates ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.control_daily (day date PRIMARY KEY, messages bigint NOT NULL DEFAULT 0);
+GRANT SELECT ON public.control_daily TO authenticated; GRANT ALL ON public.control_daily TO service_role;
+ALTER TABLE public.control_daily ENABLE ROW LEVEL SECURITY; CREATE POLICY admin_read ON public.control_daily FOR SELECT TO authenticated USING(public.control_is_admin());
+CREATE TABLE public.control_heartbeats (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, received_at timestamptz NOT NULL DEFAULT now(), state text NOT NULL CHECK(state IN ('online','offline','starting','stopping','error')), uptime_seconds double precision, cpu_percent double precision, memory_percent double precision, memory_mb double precision);
+GRANT SELECT ON public.control_heartbeats TO authenticated; GRANT ALL ON public.control_heartbeats TO service_role;
+ALTER TABLE public.control_heartbeats ENABLE ROW LEVEL SECURITY; CREATE POLICY admin_read ON public.control_heartbeats FOR SELECT TO authenticated USING(public.control_is_admin());
+CREATE INDEX control_heartbeats_time ON public.control_heartbeats(received_at DESC);
+CREATE TABLE public.control_warnings (code text PRIMARY KEY, message text NOT NULL, active boolean NOT NULL DEFAULT true, first_seen timestamptz NOT NULL DEFAULT now(), last_seen timestamptz NOT NULL DEFAULT now(), acknowledged_at timestamptz, acknowledged_by uuid, resolved_at timestamptz);
+GRANT SELECT,UPDATE ON public.control_warnings TO authenticated; GRANT ALL ON public.control_warnings TO service_role;
+ALTER TABLE public.control_warnings ENABLE ROW LEVEL SECURITY; CREATE POLICY admin_read ON public.control_warnings FOR SELECT TO authenticated USING(public.control_is_admin()); CREATE POLICY admin_update ON public.control_warnings FOR UPDATE TO authenticated USING(public.control_is_admin()) WITH CHECK(public.control_is_admin());
+CREATE TABLE public.control_actions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor uuid NOT NULL, action text NOT NULL CHECK(action IN ('start','stop','restart')), created_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz, outcome text NOT NULL DEFAULT 'pending', response jsonb);
+GRANT SELECT ON public.control_actions TO authenticated; GRANT ALL ON public.control_actions TO service_role;
+ALTER TABLE public.control_actions ENABLE ROW LEVEL SECURITY; CREATE POLICY admin_read ON public.control_actions FOR SELECT TO authenticated USING(public.control_is_admin()); CREATE INDEX control_actions_time ON public.control_actions(created_at DESC);
+CREATE TABLE public.control_settings (id integer PRIMARY KEY CHECK(id=1), polling_seconds integer NOT NULL DEFAULT 30 CHECK(polling_seconds BETWEEN 15 AND 120));
+GRANT SELECT,INSERT,UPDATE ON public.control_settings TO authenticated; GRANT ALL ON public.control_settings TO service_role;
+ALTER TABLE public.control_settings ENABLE ROW LEVEL SECURITY; CREATE POLICY admin_access ON public.control_settings FOR ALL TO authenticated USING(public.control_is_admin()) WITH CHECK(public.control_is_admin());
+CREATE FUNCTION public.control_record_update(p_update_id bigint,p_chat_id bigint,p_user_id bigint,p_username text,p_name text,p_type text,p_is_message boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+BEGIN
+INSERT INTO control_updates(update_id) VALUES(p_update_id) ON CONFLICT DO NOTHING;
+IF NOT FOUND THEN RETURN; END IF;
+INSERT INTO control_chats(chat_id,user_id,username,display_name,chat_type,message_count) VALUES(p_chat_id,p_user_id,p_username,p_name,p_type,CASE WHEN p_is_message THEN 1 ELSE 0 END) ON CONFLICT(chat_id) DO UPDATE SET user_id=excluded.user_id,username=excluded.username,display_name=excluded.display_name,chat_type=excluded.chat_type,last_seen=now(),message_count=control_chats.message_count+excluded.message_count;
+IF p_user_id IS NOT NULL THEN
+INSERT INTO control_users(user_id,username,display_name,message_count) VALUES(p_user_id,p_username,p_name,CASE WHEN p_is_message THEN 1 ELSE 0 END) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,display_name=excluded.display_name,last_seen=now(),message_count=control_users.message_count+excluded.message_count;
+END IF;
+IF p_is_message THEN INSERT INTO control_daily(day,messages) VALUES((now() AT TIME ZONE 'Asia/Jakarta')::date,1) ON CONFLICT(day) DO UPDATE SET messages=control_daily.messages+1; END IF;
+INSERT INTO control_events(level,source,message,details) VALUES('info','telegram','Aktivitas masuk',jsonb_build_object('kind',CASE WHEN p_is_message THEN 'message' ELSE 'callback' END));
+END $$;
+REVOKE ALL ON FUNCTION public.control_record_update(bigint,bigint,bigint,text,text,text,boolean) FROM PUBLIC; GRANT EXECUTE ON FUNCTION public.control_record_update(bigint,bigint,bigint,text,text,text,boolean) TO service_role;
+CREATE FUNCTION public.control_claim_action(p_actor uuid,p_action text) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE result uuid; BEGIN
+IF p_action NOT IN ('start','stop','restart') THEN RAISE EXCEPTION 'Invalid action'; END IF;
+PERFORM pg_advisory_xact_lock(736281);
+IF EXISTS(SELECT 1 FROM control_actions WHERE created_at>now()-interval '30 seconds' OR (outcome='pending' AND created_at>now()-interval '2 minutes')) THEN RAISE EXCEPTION 'Tunggu 30 detik sebelum kontrol berikutnya'; END IF;
+INSERT INTO control_actions(actor,action) VALUES(p_actor,p_action) RETURNING id INTO result; RETURN result; END $$;
+REVOKE ALL ON FUNCTION public.control_claim_action(uuid,text) FROM PUBLIC; GRANT EXECUTE ON FUNCTION public.control_claim_action(uuid,text) TO service_role;
+CREATE FUNCTION public.control_prune() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN
+DELETE FROM control_events WHERE created_at<now()-interval '30 days'; DELETE FROM control_heartbeats WHERE received_at<now()-interval '7 days'; DELETE FROM control_updates WHERE created_at<now()-interval '30 days'; DELETE FROM control_actions WHERE created_at<now()-interval '90 days'; DELETE FROM control_daily WHERE day<current_date-90; DELETE FROM control_chats WHERE last_seen<now()-interval '180 days'; DELETE FROM control_users WHERE last_seen<now()-interval '180 days'; DELETE FROM control_warnings WHERE resolved_at<now()-interval '90 days'; END $$;
+REVOKE ALL ON FUNCTION public.control_prune() FROM PUBLIC; GRANT EXECUTE ON FUNCTION public.control_prune() TO service_role;
