@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity, AlertTriangle, ArrowUpRight, Bot, CircleHelp, Cpu, Database, FileText, Gauge, LayoutDashboard,
   Menu, MessageCircle, RefreshCw, Search, Settings2, ShieldCheck, Terminal,
@@ -21,6 +21,7 @@ function Index() {
   const [section, setSection] = useState<Section>("overview");
   const [mobileNav, setMobileNav] = useState(false);
   const [query, setQuery] = useState("");
+  const [controlSecret, setControlSecret] = useState("");
   const [logLevel, setLogLevel] = useState("Semua level");
   const title = nav.find((n) => n.id === section)?.label ?? "Ringkasan";
 
@@ -69,9 +70,9 @@ function Index() {
           </header>
 
           <div className="mx-auto max-w-[1320px] px-5 py-8 md:px-9 md:py-10">
-            {section === "overview" && <Overview onNavigate={setSection}/>}
-            {section === "users" && <UsersPage query={query} setQuery={setQuery}/>}
-            {section === "logs" && <LogsPage logLevel={logLevel} setLogLevel={setLogLevel}/>}
+            {section === "overview" && <Overview onNavigate={setSection} controlSecret={controlSecret} setControlSecret={setControlSecret}/>}
+            {section === "users" && <UsersPage query={query} setQuery={setQuery} controlSecret={controlSecret}/>}
+            {section === "logs" && <LogsPage logLevel={logLevel} setLogLevel={setLogLevel} controlSecret={controlSecret}/>}
             {section === "warnings" && <WarningsPage/>}
             {section === "settings" && <SettingsPage/>}
             <footer className="mt-12 flex flex-col gap-2 border-t border-white/[0.06] pt-5 text-[10px] text-slate-600 sm:flex-row sm:items-center sm:justify-between">
@@ -97,21 +98,46 @@ function Metric({ label, value, note, icon: Icon, tone = "cyan" }: { label: stri
   const colors = { cyan: "text-cyan-300 bg-cyan-300/10", blue: "text-blue-300 bg-blue-300/10", amber: "text-amber-300 bg-amber-300/10", rose: "text-rose-300 bg-rose-300/10" };
   return <Panel className="p-5"><div className="flex items-start justify-between"><span className="text-xs text-slate-500">{label}</span><span className={`grid h-9 w-9 place-items-center rounded-xl ${colors[tone]}`}><Icon size={17}/></span></div><div className="mt-5 text-[27px] font-semibold tracking-tight text-slate-200">{value}</div><div className="mt-1 text-[11px] text-slate-600">{note}</div></Panel>;
 }
-function Overview({ onNavigate }: { onNavigate: (s: Section) => void }) {
+function Overview({ onNavigate, controlSecret, setControlSecret }: { onNavigate: (s: Section) => void; controlSecret: string; setControlSecret: (s: string) => void }) {
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [status, setStatus] = useState("unknown");
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [pendingUpdates, setPendingUpdates] = useState<number | null>(null);
+  const [lastError, setLastError] = useState("");
+  const refreshStatus = async () => {
+    if (!controlSecret) return;
+    try {
+      const response = await fetch("/api/admin/bot-control", { headers: { "x-control-secret": controlSecret } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Gagal membaca status");
+      setStatus(data.status);
+      setPendingUpdates(data.webhook?.pending_updates ?? null);
+      setLastError(data.webhook?.last_error ?? "");
+    } catch (error) { setFeedback(error instanceof Error ? error.message : "Koneksi gagal"); }
+  };
+  useEffect(() => { void refreshStatus(); }, [controlSecret]);
   return <>
     <PageHeading eyebrow="Monitor real-time" title="Kontrol bot, dalam satu tempat." desc="Pantau aktivitas Telegram bot Tele Friend. Hubungkan runner VPS untuk mengaktifkan kontrol proses dan metrik server." action={<button onClick={() => onNavigate("settings")} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300 transition hover:border-cyan-300/30 hover:text-cyan-200"><Settings2 size={14}/> Konfigurasi runner</button>}/>
     <Panel className="mb-6 overflow-hidden">
       <div className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between md:p-6">
-        <div className="flex items-center gap-4"><div className="grid h-12 w-12 place-items-center rounded-2xl border border-amber-300/15 bg-amber-300/[0.07] text-amber-300"><WifiOff size={22}/></div><div><div className="flex items-center gap-2 text-sm font-semibold">Runner belum terhubung <span className="rounded-full border border-amber-300/20 bg-amber-300/[0.07] px-2 py-0.5 text-[9px] font-medium text-amber-200">MENUNGGU KONEKSI</span></div><p className="mt-1 text-xs text-slate-500">Status proses, uptime, dan resource host belum dapat diverifikasi.</p></div></div>
+        <div className="flex items-center gap-4"><div className={`grid h-12 w-12 place-items-center rounded-2xl border ${status === "active" ? "border-emerald-300/15 bg-emerald-300/[0.07] text-emerald-300" : "border-amber-300/15 bg-amber-300/[0.07] text-amber-300"}`}>{status === "active" ? <Activity size={22}/> : <WifiOff size={22}/>}</div><div><div className="flex items-center gap-2 text-sm font-semibold">{status === "active" ? "Webhook aktif" : status === "stopped" ? "Webhook nonaktif" : status === "different_webhook" ? "Webhook lain terpasang" : "Status belum diperiksa"} <span className={`rounded-full border px-2 py-0.5 text-[9px] font-medium ${status === "active" ? "border-emerald-300/20 bg-emerald-300/[0.07] text-emerald-200" : "border-amber-300/20 bg-amber-300/[0.07] text-amber-200"}`}>{status.toUpperCase()}</span></div><p className="mt-1 text-xs text-slate-500">Kontrol penerimaan update Telegram melalui webhook.</p></div></div>
         <div className="flex flex-wrap gap-2">
-          {["Start", "Restart", "Stop"].map((action) => <button key={action} disabled onClick={() => setConfirm(action)} className="cursor-not-allowed rounded-lg border border-white/[0.07] bg-white/[0.025] px-4 py-2 text-xs font-medium text-slate-600" title="Hubungkan runner VPS terlebih dahulu">{action}</button>)}
+          {["start", "restart", "stop"].map((action) => <button key={action} disabled={!controlSecret || pending} onClick={() => setConfirm(action)} className={`rounded-lg border px-4 py-2 text-xs font-medium capitalize transition disabled:cursor-not-allowed disabled:opacity-40 ${action === "stop" ? "border-rose-300/20 text-rose-200 hover:bg-rose-300/10" : "border-cyan-300/20 text-cyan-200 hover:bg-cyan-300/10"}`}>{action}</button>)}
+          <button onClick={() => void refreshStatus()} disabled={!controlSecret || pending} className="rounded-lg border border-white/10 px-3 py-2 text-slate-400 disabled:opacity-40"><RefreshCw size={14}/></button>
         </div>
       </div>
+      <div className="border-t border-white/[0.06] p-5">
+        <label className="mb-2 block text-[11px] text-slate-500">Kunci akses panel (CONTROL_PANEL_SECRET)</label>
+        <input type="password" value={controlSecret} onChange={e=>setControlSecret(e.target.value)} placeholder="Masukkan secret panel dari Lovable Cloud" className="h-10 w-full max-w-lg rounded-lg border border-white/10 bg-black/20 px-3 text-xs text-slate-200 outline-none focus:border-cyan-300/40"/>
+        <p className="mt-2 text-[10px] text-slate-600">Kunci hanya disimpan di memori halaman ini dan tidak dimasukkan ke URL.</p>
+        {feedback && <p className="mt-3 text-xs text-amber-300">{feedback}</p>}
+      </div>
       <div className="grid grid-cols-1 border-t border-white/[0.06] sm:grid-cols-3">
-        {[["Heartbeat terakhir","Belum tersedia"],["Uptime","—"],["Lokasi runner","Belum dikonfigurasi"]].map(([k,v],i)=><div key={k} className={`px-5 py-4 ${i ? "border-t border-white/[0.06] sm:border-l sm:border-t-0" : ""}`}><div className="text-[10px] text-slate-600">{k}</div><div className="mt-1.5 text-xs font-medium text-slate-400">{v}</div></div>)}
+        {[["Update tertunda",pendingUpdates === null ? "Belum tersedia" : String(pendingUpdates)],["Kontrol",controlSecret ? "Terautentikasi saat request" : "Belum login"],["Webhook error",lastError || "Tidak ada / belum tersedia"]].map(([k,v],i)=><div key={k} className={`px-5 py-4 ${i ? "border-t border-white/[0.06] sm:border-l sm:border-t-0" : ""}`}><div className="text-[10px] text-slate-600">{k}</div><div className="mt-1.5 break-words text-xs font-medium text-slate-400">{v}</div></div>)}
       </div>
     </Panel>
+    {confirm && <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"><Panel className="w-full max-w-sm p-5"><div className="font-semibold capitalize">Konfirmasi {confirm}</div><p className="mt-2 text-sm text-slate-400">Aksi ini akan {confirm === "stop" ? "menonaktifkan webhook dan menghentikan penerimaan update Telegram" : confirm === "restart" ? "memasang ulang webhook Telegram" : "mengaktifkan webhook Telegram"}.</p><div className="mt-5 flex gap-2"><button onClick={()=>setConfirm(null)} className="flex-1 rounded-lg border border-white/10 px-4 py-2.5 text-sm text-slate-300">Batal</button><button disabled={pending} onClick={async()=>{setPending(true);setFeedback("");try{const r=await fetch("/api/admin/bot-control",{method:"POST",headers:{"Content-Type":"application/json","x-control-secret":controlSecret},body:JSON.stringify({action:confirm})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Aksi gagal");setFeedback("Berhasil menjalankan "+confirm.toUpperCase());setConfirm(null);await refreshStatus();}catch(e){setFeedback(e instanceof Error?e.message:"Aksi gagal");}finally{setPending(false);}}} className="flex-1 rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-50">{pending?"Memproses...":"Konfirmasi"}</button></div></Panel></div>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Metric label="Total pengguna" value="—" note="Menunggu instrumentasi chat" icon={Users}/>
       <Metric label="Pesan hari ini" value="—" note="Data belum tersedia" icon={MessageCircle} tone="blue"/>
