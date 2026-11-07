@@ -17,7 +17,7 @@ function safeEqual(a: string, b: string): boolean {
 let _sb: any = null;
 function sb(): any {
   if (!_sb) {
-    _sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    _sb = createClient(process.env.TELEFRIEND_SUPABASE_URL!, process.env.TELEFRIEND_SUPABASE_SERVICE_ROLE_KEY!, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }
