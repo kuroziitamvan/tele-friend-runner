@@ -59,18 +59,22 @@ export const Route = createFileRoute('/api/admin/bot-control')({
           const active = Boolean(url && configuredUrl && url.replace(/\/$/, '') === configuredUrl.replace(/\/$/, ''));
           const db = supabaseAdmin();
           let users: unknown[] = [];
+          let events: unknown[] = [];
           if (db) {
             const { data } = await db.from('bot_users')
               .select('chat_id, username, first_name')
               .order('chat_id', { ascending: false })
               .limit(200);
             users = data ?? [];
+            const { data: eventData } = await db.from('bot_monitor_events').select('id, level, source, message, created_at').order('created_at', { ascending: false }).limit(100);
+            events = eventData ?? [];
           }
           return Response.json({
             ok: true,
             status: active ? 'active' : url ? 'different_webhook' : 'stopped',
             webhook: { active, pending_updates: info?.pending_update_count ?? null, last_error: info?.last_error_message ?? null, last_error_date: info?.last_error_date ?? null },
             users,
+            events,
             users_available: Boolean(db),
           });
         } catch (error) {
