@@ -143,6 +143,231 @@ export type Database = {
         }
         Relationships: []
       }
+      control_actions: {
+        Row: {
+          action: string
+          actor: string
+          created_at: string
+          finished_at: string | null
+          id: string
+          outcome: string
+          response: Json | null
+        }
+        Insert: {
+          action: string
+          actor: string
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          outcome?: string
+          response?: Json | null
+        }
+        Update: {
+          action?: string
+          actor?: string
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          outcome?: string
+          response?: Json | null
+        }
+        Relationships: []
+      }
+      control_chats: {
+        Row: {
+          chat_id: number
+          chat_type: string
+          display_name: string | null
+          first_seen: string
+          last_seen: string
+          message_count: number
+          user_id: number | null
+          username: string | null
+        }
+        Insert: {
+          chat_id: number
+          chat_type: string
+          display_name?: string | null
+          first_seen?: string
+          last_seen?: string
+          message_count?: number
+          user_id?: number | null
+          username?: string | null
+        }
+        Update: {
+          chat_id?: number
+          chat_type?: string
+          display_name?: string | null
+          first_seen?: string
+          last_seen?: string
+          message_count?: number
+          user_id?: number | null
+          username?: string | null
+        }
+        Relationships: []
+      }
+      control_daily: {
+        Row: {
+          day: string
+          messages: number
+        }
+        Insert: {
+          day: string
+          messages?: number
+        }
+        Update: {
+          day?: string
+          messages?: number
+        }
+        Relationships: []
+      }
+      control_events: {
+        Row: {
+          created_at: string
+          details: Json
+          id: number
+          level: string
+          message: string
+          source: string
+        }
+        Insert: {
+          created_at?: string
+          details?: Json
+          id?: never
+          level: string
+          message: string
+          source: string
+        }
+        Update: {
+          created_at?: string
+          details?: Json
+          id?: never
+          level?: string
+          message?: string
+          source?: string
+        }
+        Relationships: []
+      }
+      control_heartbeats: {
+        Row: {
+          cpu_percent: number | null
+          id: number
+          memory_mb: number | null
+          memory_percent: number | null
+          received_at: string
+          state: string
+          uptime_seconds: number | null
+        }
+        Insert: {
+          cpu_percent?: number | null
+          id?: never
+          memory_mb?: number | null
+          memory_percent?: number | null
+          received_at?: string
+          state: string
+          uptime_seconds?: number | null
+        }
+        Update: {
+          cpu_percent?: number | null
+          id?: never
+          memory_mb?: number | null
+          memory_percent?: number | null
+          received_at?: string
+          state?: string
+          uptime_seconds?: number | null
+        }
+        Relationships: []
+      }
+      control_settings: {
+        Row: {
+          id: number
+          polling_seconds: number
+        }
+        Insert: {
+          id: number
+          polling_seconds?: number
+        }
+        Update: {
+          id?: number
+          polling_seconds?: number
+        }
+        Relationships: []
+      }
+      control_updates: {
+        Row: {
+          created_at: string
+          update_id: number
+        }
+        Insert: {
+          created_at?: string
+          update_id: number
+        }
+        Update: {
+          created_at?: string
+          update_id?: number
+        }
+        Relationships: []
+      }
+      control_users: {
+        Row: {
+          display_name: string | null
+          first_seen: string
+          last_seen: string
+          message_count: number
+          user_id: number
+          username: string | null
+        }
+        Insert: {
+          display_name?: string | null
+          first_seen?: string
+          last_seen?: string
+          message_count?: number
+          user_id: number
+          username?: string | null
+        }
+        Update: {
+          display_name?: string | null
+          first_seen?: string
+          last_seen?: string
+          message_count?: number
+          user_id?: number
+          username?: string | null
+        }
+        Relationships: []
+      }
+      control_warnings: {
+        Row: {
+          acknowledged_at: string | null
+          acknowledged_by: string | null
+          active: boolean
+          code: string
+          first_seen: string
+          last_seen: string
+          message: string
+          resolved_at: string | null
+        }
+        Insert: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          active?: boolean
+          code: string
+          first_seen?: string
+          last_seen?: string
+          message: string
+          resolved_at?: string | null
+        }
+        Update: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          active?: boolean
+          code?: string
+          first_seen?: string
+          last_seen?: string
+          message?: string
+          resolved_at?: string | null
+        }
+        Relationships: []
+      }
       free_daily_claims: {
         Row: {
           accounts_given: number
@@ -251,12 +476,44 @@ export type Database = {
         }
         Relationships: []
       }
+      user_roles: {
+        Row: {
+          role: string
+          user_id: string
+        }
+        Insert: {
+          role: string
+          user_id: string
+        }
+        Update: {
+          role?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      control_claim_action: {
+        Args: { p_action: string; p_actor: string }
+        Returns: string
+      }
+      control_is_admin: { Args: never; Returns: boolean }
+      control_prune: { Args: never; Returns: undefined }
+      control_record_update: {
+        Args: {
+          p_chat_id: number
+          p_is_message: boolean
+          p_name: string
+          p_type: string
+          p_update_id: number
+          p_user_id: number
+          p_username: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never
