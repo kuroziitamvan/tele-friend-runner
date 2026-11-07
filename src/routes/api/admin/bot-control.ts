@@ -62,7 +62,7 @@ export const Route = createFileRoute('/api/admin/bot-control')({
           let events: unknown[] = [];
           if (db) {
             const { data } = await db.from('bot_users')
-              .select('chat_id, username, first_name')
+              .select('chat_id, username, first_name, message_count, first_seen_at, last_seen_at, chat_type')
               .order('chat_id', { ascending: false })
               .limit(200);
             users = data ?? [];
