@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
-  Activity, AlertTriangle, ArrowDownToLine, ArrowUpRight, Bot, ChevronDown,
-  CircleHelp, Clock3, Command, Cpu, Database, FileText, Gauge, LayoutDashboard,
+  Activity, AlertTriangle, ArrowUpRight, Bot, CircleHelp, Cpu, Database, FileText, Gauge, LayoutDashboard,
   Menu, MessageCircle, RefreshCw, Search, Settings2, ShieldCheck, Terminal,
   Users, WifiOff, X, Zap,
 } from "lucide-react";
