@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Activity, AlertTriangle, ArrowUpRight, Bot, CircleHelp, Cpu, Database, FileText, Gauge, LayoutDashboard,
   Menu, MessageCircle, RefreshCw, Search, Settings2, ShieldCheck, Terminal,
@@ -50,7 +50,7 @@ function Index() {
           </nav>
           <div className="mt-auto rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-slate-300"><ShieldCheck size={15} className="text-cyan-300"/> Status keamanan</div>
-            <p className="mt-2 text-[11px] leading-5 text-slate-500">Kontrol proses hanya aktif setelah runner VPS terautentikasi.</p>
+            <p className="mt-2 text-[11px] leading-5 text-slate-500">Kontrol proses hanya aktif setelah webhook VPS terautentikasi.</p>
             <div className="mt-3 flex items-center gap-2 text-[10px] text-amber-300"><span className="h-1.5 w-1.5 rounded-full bg-amber-400"/> Runner belum terhubung</div>
           </div>
           <div className="mt-4 flex items-center justify-between px-1 text-[10px] text-slate-600"><span>Kurozi • Tele Friend</span><span>v1.0</span></div>
@@ -105,7 +105,7 @@ function Overview({ onNavigate, controlSecret, setControlSecret }: { onNavigate:
   const [feedback, setFeedback] = useState("");
   const [pendingUpdates, setPendingUpdates] = useState<number | null>(null);
   const [lastError, setLastError] = useState("");
-  const refreshStatus = async () => {
+  const refreshStatus = useCallback(async () => {
     if (!controlSecret) return;
     try {
       const response = await fetch("/api/admin/bot-control", { headers: { "x-control-secret": controlSecret } });
@@ -115,8 +115,8 @@ function Overview({ onNavigate, controlSecret, setControlSecret }: { onNavigate:
       setPendingUpdates(data.webhook?.pending_updates ?? null);
       setLastError(data.webhook?.last_error ?? "");
     } catch (error) { setFeedback(error instanceof Error ? error.message : "Koneksi gagal"); }
-  };
-  useEffect(() => { void refreshStatus(); }, [controlSecret]);
+  }, [controlSecret]);
+  useEffect(() => { void refreshStatus(); }, [refreshStatus]);
   return <>
     <PageHeading eyebrow="Monitor real-time" title="Kontrol bot, dalam satu tempat." desc="Pantau aktivitas Telegram bot Tele Friend dan kendalikan penerimaan update melalui webhook Telegram." action={<button onClick={() => onNavigate("settings")} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300 transition hover:border-cyan-300/30 hover:text-cyan-200"><Settings2 size={14}/> Konfigurasi webhook</button>}/>
     <Panel className="mb-6 overflow-hidden">
@@ -166,8 +166,8 @@ function UsersPage({ query, setQuery, controlSecret }: { query: string; setQuery
 function LogsPage({ logLevel, setLogLevel, controlSecret }: { logLevel: string; setLogLevel: (s: string) => void; controlSecret: string }) {
   const [events, setEvents] = useState<any[]>([]);
   const [error, setError] = useState("");
-  const load = () => { if (!controlSecret) return; fetch("/api/admin/bot-control", { headers: { "x-control-secret": controlSecret } }).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Gagal memuat log");setEvents(d.events??[]);}).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat log")); };
-  useEffect(() => { load(); }, [controlSecret]);
+  const load = useCallback(() => { if (!controlSecret) return; fetch("/api/admin/bot-control", { headers: { "x-control-secret": controlSecret } }).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Gagal memuat log");setEvents(d.events??[]);}).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat log")); }, [controlSecret]);
+  useEffect(() => { load(); }, [load]);
   const filtered = events.filter(e => logLevel === "Semua level" || (logLevel === "Info" && e.level === "info") || (logLevel === "Warning" && e.level === "warning") || (logLevel === "Error" && e.level === "error"));
   return <><PageHeading eyebrow="Observability" title="Log aktivitas" desc="Jejak event, error, dan aktivitas sistem bot. Isi pesan Telegram tidak ditampilkan." action={<button onClick={load} disabled={!controlSecret} className="inline-flex items-center gap-2 rounded-xl border border-white/[0.08] px-3 py-2 text-xs text-slate-300 disabled:opacity-40"><RefreshCw size={13}/> Refresh</button>}/><Panel><div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] p-4"><div className="flex items-center gap-2 text-xs text-slate-400"><Terminal size={15}/> Event tersimpan</div><select value={logLevel} onChange={e=>setLogLevel(e.target.value)} className="rounded-lg border border-white/10 bg-[#101a2b] px-3 py-2 text-xs text-slate-300 outline-none"><option>Semua level</option><option>Info</option><option>Warning</option><option>Error</option></select></div>{error ? <p className="p-5 text-xs text-amber-300">{error}</p> : filtered.length === 0 ? <Empty icon={Terminal} title="Belum ada event" desc="Event webhook akan tercatat setelah migrasi monitoring diterapkan dan bot menerima update."/> : filtered.map(e=><div key={e.id} className="flex items-start gap-3 border-b border-white/[0.04] px-5 py-4 last:border-0"><span className={`mt-1 h-2 w-2 rounded-full ${e.level==="error"?"bg-rose-400":e.level==="warning"?"bg-amber-300":"bg-cyan-300"}`}/><div className="min-w-0 flex-1"><div className="text-xs text-slate-200">{e.message}</div><div className="mt-1 text-[10px] text-slate-600">{e.source} · {new Date(e.created_at).toLocaleString("id-ID")}</div></div><span className="text-[9px] uppercase text-slate-500">{e.level}</span></div>)}</Panel></>;
 }
@@ -175,6 +175,6 @@ function WarningsPage() {
   return <><PageHeading eyebrow="System health" title="Peringatan" desc="Pantau masalah koneksi, kegagalan berulang, dan anomali resource server."/><Panel><Empty icon={ShieldCheck} title="Belum ada data peringatan" desc="Sistem belum menerima telemetry dari runner. Tidak ada status aman atau bermasalah yang akan diasumsikan tanpa data."/></Panel></>;
 }
 function SettingsPage() {
-  return <><PageHeading eyebrow="Configuration" title="Pengaturan koneksi" desc="Konfigurasi jembatan aman antara dashboard dan runner di server bot."/><div className="grid gap-5 lg:grid-cols-2"><Panel className="p-5"><div className="flex items-center gap-2 text-sm font-medium"><Zap size={16} className="text-cyan-300"/> Runner VPS</div><p className="mt-2 text-xs leading-5 text-slate-500">Agen runner perlu dipasang pada host yang benar-benar menjalankan proses bot. Dashboard ini tidak dapat mengontrol proses persisten secara langsung dari hosting web.</p><div className="mt-5 rounded-xl border border-amber-300/15 bg-amber-300/[0.04] p-3 text-xs text-amber-200">Status: belum dikonfigurasi</div><div className="mt-4 space-y-3 text-xs"><SettingRow label="Endpoint runner" value="Belum diatur"/><SettingRow label="Autentikasi" value="Belum terhubung"/><SettingRow label="Heartbeat" value="Belum tersedia"/></div></Panel><Panel className="p-5"><div className="flex items-center gap-2 text-sm font-medium"><ShieldCheck size={16} className="text-cyan-300"/> Keamanan & privasi</div><div className="mt-4 space-y-4"><SettingRow label="Kontrol proses" value="Terkunci sampai runner aktif"/><SettingRow label="Penyimpanan isi pesan" value="Tidak disimpan"/><SettingRow label="Kredensial" value="Server-side only"/></div><div className="mt-5 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-[11px] leading-5 text-slate-500">Jangan masukkan token Telegram, API hash, atau session string ke kolom browser. Simpan kredensial hanya melalui environment secrets di server.</div></Panel></div></>;
+  return <><PageHeading eyebrow="Configuration" title="Pengaturan koneksi" desc="Konfigurasi jembatan aman antara dashboard dan runner di server bot."/><div className="grid gap-5 lg:grid-cols-2"><Panel className="p-5"><div className="flex items-center gap-2 text-sm font-medium"><Zap size={16} className="text-cyan-300"/> Webhook Telegram</div><p className="mt-2 text-xs leading-5 text-slate-500">Dashboard mengendalikan penerimaan update Telegram melalui webhook yang berjalan di Lovable. Ini bukan kontrol proses hosting atau server.</p><div className="mt-5 rounded-xl border border-amber-300/15 bg-amber-300/[0.04] p-3 text-xs text-amber-200">Status: belum dikonfigurasi</div><div className="mt-4 space-y-3 text-xs"><SettingRow label="Endpoint runner" value="Belum diatur"/><SettingRow label="Autentikasi" value="Belum terhubung"/><SettingRow label="Heartbeat" value="Belum tersedia"/></div></Panel><Panel className="p-5"><div className="flex items-center gap-2 text-sm font-medium"><ShieldCheck size={16} className="text-cyan-300"/> Keamanan & privasi</div><div className="mt-4 space-y-4"><SettingRow label="Kontrol proses" value="Terkunci sampai runner aktif"/><SettingRow label="Penyimpanan isi pesan" value="Tidak disimpan"/><SettingRow label="Kredensial" value="Server-side only"/></div><div className="mt-5 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-[11px] leading-5 text-slate-500">Jangan masukkan token Telegram, API hash, atau session string ke kolom browser. Simpan kredensial hanya melalui environment secrets di server.</div></Panel></div></>;
 }
 function SettingRow({ label, value }: { label: string; value: string }) { return <div className="flex items-center justify-between gap-3 border-b border-white/[0.05] pb-3 last:border-0 last:pb-0"><span className="text-slate-500">{label}</span><span className="text-right text-slate-300">{value}</span></div>; }
