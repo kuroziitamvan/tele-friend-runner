@@ -1,24 +1,141 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import {
+  Activity, AlertTriangle, ArrowDownToLine, ArrowUpRight, Bot, ChevronDown,
+  CircleHelp, Clock3, Command, Cpu, Database, FileText, Gauge, LayoutDashboard,
+  Menu, MessageCircle, RefreshCw, Search, Settings2, ShieldCheck, Terminal,
+  Users, WifiOff, X, Zap,
+} from "lucide-react";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
-export const Route = createFileRoute("/")({
-  component: Index,
-});
+export const Route = createFileRoute("/")({ component: Index });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+type Section = "overview" | "users" | "logs" | "warnings" | "settings";
+const nav: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: "overview", label: "Ringkasan", icon: LayoutDashboard },
+  { id: "users", label: "Pengguna & Chat", icon: Users },
+  { id: "logs", label: "Log aktivitas", icon: Terminal },
+  { id: "warnings", label: "Peringatan", icon: AlertTriangle },
+  { id: "settings", label: "Pengaturan", icon: Settings2 },
+];
+
 function Index() {
+  const [section, setSection] = useState<Section>("overview");
+  const [mobileNav, setMobileNav] = useState(false);
+  const [query, setQuery] = useState("");
+  const [logLevel, setLogLevel] = useState("Semua level");
+  const title = nav.find((n) => n.id === section)?.label ?? "Ringkasan";
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <main className="min-h-screen bg-[#080d17] text-slate-100">
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -top-48 left-1/3 h-[520px] w-[520px] rounded-full bg-cyan-500/[0.07] blur-[130px]" />
+        <div className="absolute bottom-0 right-0 h-[420px] w-[420px] rounded-full bg-blue-600/[0.06] blur-[130px]" />
+      </div>
+      <div className="relative mx-auto flex min-h-screen max-w-[1600px]">
+        {mobileNav && <button aria-label="Tutup menu" onClick={() => setMobileNav(false)} className="fixed inset-0 z-30 bg-black/60 lg:hidden" />}
+        <aside className={`fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col border-r border-white/[0.07] bg-[#0b1220] px-5 py-6 transition-transform lg:static lg:translate-x-0 ${mobileNav ? "translate-x-0" : "-translate-x-full"}`}>
+          <div className="flex items-center gap-3 px-1">
+            <div className="grid h-10 w-10 place-items-center rounded-xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-300"><Bot size={22}/></div>
+            <div><div className="text-sm font-semibold tracking-wide">KUROZI</div><div className="text-[11px] text-slate-500">BOT CONTROL CENTER</div></div>
+            <button onClick={() => setMobileNav(false)} className="ml-auto text-slate-500 lg:hidden"><X size={18}/></button>
+          </div>
+          <div className="mt-10 px-2 text-[10px] font-semibold uppercase tracking-[.18em] text-slate-600">Workspace</div>
+          <nav className="mt-3 space-y-1">
+            {nav.map(({ id, label, icon: Icon }) => (
+              <button key={id} onClick={() => { setSection(id); setMobileNav(false); }} className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] transition ${section === id ? "border border-cyan-300/15 bg-cyan-300/[0.09] text-cyan-200 shadow-[inset_2px_0_0_#67e8f9]" : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-100"}`}>
+                <Icon size={17} strokeWidth={1.8}/><span>{label}</span>
+                {id === "warnings" && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-amber-400"/>}
+              </button>
+            ))}
+          </nav>
+          <div className="mt-auto rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-300"><ShieldCheck size={15} className="text-cyan-300"/> Status keamanan</div>
+            <p className="mt-2 text-[11px] leading-5 text-slate-500">Kontrol proses hanya aktif setelah runner VPS terautentikasi.</p>
+            <div className="mt-3 flex items-center gap-2 text-[10px] text-amber-300"><span className="h-1.5 w-1.5 rounded-full bg-amber-400"/> Runner belum terhubung</div>
+          </div>
+          <div className="mt-4 flex items-center justify-between px-1 text-[10px] text-slate-600"><span>Kurozi • Tele Friend</span><span>v1.0</span></div>
+        </aside>
+
+        <section className="min-w-0 flex-1">
+          <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-white/[0.07] bg-[#080d17]/85 px-5 backdrop-blur-xl md:px-9">
+            <div className="flex items-center gap-3">
+              <button onClick={() => setMobileNav(true)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 lg:hidden"><Menu size={19}/></button>
+              <div><div className="text-[11px] text-slate-500">Workspace / {title}</div><h1 className="mt-1 text-[17px] font-semibold tracking-tight">{title}</h1></div>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="hidden items-center gap-2 rounded-full border border-amber-400/15 bg-amber-400/[0.06] px-3 py-2 text-[11px] text-amber-200 sm:flex"><WifiOff size={13}/> Runner offline</div>
+              <button title="Bantuan" className="rounded-xl border border-white/[0.08] p-2.5 text-slate-400 hover:bg-white/5"><CircleHelp size={17}/></button>
+              <div className="grid h-9 w-9 place-items-center rounded-full border border-cyan-300/20 bg-cyan-300/10 text-xs font-semibold text-cyan-200">K</div>
+            </div>
+          </header>
+
+          <div className="mx-auto max-w-[1320px] px-5 py-8 md:px-9 md:py-10">
+            {section === "overview" && <Overview onNavigate={setSection}/>}
+            {section === "users" && <UsersPage query={query} setQuery={setQuery}/>}
+            {section === "logs" && <LogsPage logLevel={logLevel} setLogLevel={setLogLevel}/>}
+            {section === "warnings" && <WarningsPage/>}
+            {section === "settings" && <SettingsPage/>}
+            <footer className="mt-12 flex flex-col gap-2 border-t border-white/[0.06] pt-5 text-[10px] text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+              <span>© 2026 Kurozi Bot Control Center</span><span>Data ditampilkan hanya jika tersedia dari sumber asli.</span>
+            </footer>
+          </div>
+        </section>
+      </div>
+    </main>
   );
 }
+
+function PageHeading({ eyebrow, title, desc, action }: { eyebrow: string; title: string; desc: string; action?: React.ReactNode }) {
+  return <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><div className="text-[10px] font-semibold uppercase tracking-[.2em] text-cyan-300">{eyebrow}</div><h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">{title}</h2><p className="mt-2 max-w-2xl text-[13px] leading-6 text-slate-500">{desc}</p></div>{action}</div>;
+}
+function Panel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <div className={`rounded-2xl border border-white/[0.075] bg-[#0d1524]/85 shadow-[0_14px_50px_rgba(0,0,0,.12)] ${className}`}>{children}</div>;
+}
+function Empty({ icon: Icon, title, desc }: { icon: typeof Database; title: string; desc: string }) {
+  return <div className="flex min-h-[220px] flex-col items-center justify-center px-6 py-10 text-center"><div className="grid h-12 w-12 place-items-center rounded-2xl border border-white/[0.07] bg-white/[0.025] text-slate-500"><Icon size={21}/></div><div className="mt-4 text-sm font-medium text-slate-300">{title}</div><p className="mt-2 max-w-sm text-xs leading-5 text-slate-600">{desc}</p></div>;
+}
+function Metric({ label, value, note, icon: Icon, tone = "cyan" }: { label: string; value: string; note: string; icon: typeof Activity; tone?: "cyan" | "blue" | "amber" | "rose" }) {
+  const colors = { cyan: "text-cyan-300 bg-cyan-300/10", blue: "text-blue-300 bg-blue-300/10", amber: "text-amber-300 bg-amber-300/10", rose: "text-rose-300 bg-rose-300/10" };
+  return <Panel className="p-5"><div className="flex items-start justify-between"><span className="text-xs text-slate-500">{label}</span><span className={`grid h-9 w-9 place-items-center rounded-xl ${colors[tone]}`}><Icon size={17}/></span></div><div className="mt-5 text-[27px] font-semibold tracking-tight text-slate-200">{value}</div><div className="mt-1 text-[11px] text-slate-600">{note}</div></Panel>;
+}
+function Overview({ onNavigate }: { onNavigate: (s: Section) => void }) {
+  const [confirm, setConfirm] = useState<string | null>(null);
+  return <>
+    <PageHeading eyebrow="Monitor real-time" title="Kontrol bot, dalam satu tempat." desc="Pantau aktivitas Telegram bot Tele Friend. Hubungkan runner VPS untuk mengaktifkan kontrol proses dan metrik server." action={<button onClick={() => onNavigate("settings")} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300 transition hover:border-cyan-300/30 hover:text-cyan-200"><Settings2 size={14}/> Konfigurasi runner</button>}/>
+    <Panel className="mb-6 overflow-hidden">
+      <div className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between md:p-6">
+        <div className="flex items-center gap-4"><div className="grid h-12 w-12 place-items-center rounded-2xl border border-amber-300/15 bg-amber-300/[0.07] text-amber-300"><WifiOff size={22}/></div><div><div className="flex items-center gap-2 text-sm font-semibold">Runner belum terhubung <span className="rounded-full border border-amber-300/20 bg-amber-300/[0.07] px-2 py-0.5 text-[9px] font-medium text-amber-200">MENUNGGU KONEKSI</span></div><p className="mt-1 text-xs text-slate-500">Status proses, uptime, dan resource host belum dapat diverifikasi.</p></div></div>
+        <div className="flex flex-wrap gap-2">
+          {["Start", "Restart", "Stop"].map((action) => <button key={action} disabled onClick={() => setConfirm(action)} className="cursor-not-allowed rounded-lg border border-white/[0.07] bg-white/[0.025] px-4 py-2 text-xs font-medium text-slate-600" title="Hubungkan runner VPS terlebih dahulu">{action}</button>)}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 border-t border-white/[0.06] sm:grid-cols-3">
+        {[["Heartbeat terakhir","Belum tersedia"],["Uptime","—"],["Lokasi runner","Belum dikonfigurasi"]].map(([k,v],i)=><div key={k} className={`px-5 py-4 ${i ? "border-t border-white/[0.06] sm:border-l sm:border-t-0" : ""}`}><div className="text-[10px] text-slate-600">{k}</div><div className="mt-1.5 text-xs font-medium text-slate-400">{v}</div></div>)}
+      </div>
+    </Panel>
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Metric label="Total pengguna" value="—" note="Menunggu instrumentasi chat" icon={Users}/>
+      <Metric label="Pesan hari ini" value="—" note="Data belum tersedia" icon={MessageCircle} tone="blue"/>
+      <Metric label="Error tercatat" value="—" note="Log belum terhubung" icon={Activity} tone="rose"/>
+      <Metric label="Peringatan aktif" value="—" note="Belum ada sumber telemetry" icon={AlertTriangle} tone="amber"/>
+    </div>
+    <div className="mt-6 grid gap-5 xl:grid-cols-[1.45fr_1fr]">
+      <Panel><div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4"><div><div className="text-sm font-medium">Aktivitas terbaru</div><div className="mt-1 text-[11px] text-slate-600">Event dari bot dan runner</div></div><button onClick={() => onNavigate("logs")} className="text-[11px] text-cyan-300 hover:text-cyan-200">Lihat semua <ArrowUpRight className="ml-1 inline" size={12}/></button></div><Empty icon={FileText} title="Belum ada log yang tersambung" desc="Log akan muncul di sini setelah instrumentasi bot mengirim event ke sistem monitoring."/></Panel>
+      <Panel><div className="border-b border-white/[0.06] px-5 py-4"><div className="text-sm font-medium">Resource server</div><div className="mt-1 text-[11px] text-slate-600">Pemakaian host secara langsung</div></div><div className="space-y-5 p-5">{[["CPU",Cpu],["Memori",Gauge],["Penyimpanan",Database]].map(([label, Icon]: any)=><div key={label}><div className="mb-2 flex items-center justify-between text-xs"><span className="text-slate-400">{label}</span><span className="text-slate-600">Belum tersedia</span></div><div className="h-1.5 overflow-hidden rounded-full bg-white/[0.05]"><div className="h-full w-0 rounded-full bg-cyan-300"/></div></div>)}<div className="rounded-xl border border-cyan-300/10 bg-cyan-300/[0.035] p-3 text-[11px] leading-5 text-slate-500">Metrik akan aktif setelah agen runner terpasang dan mengirim heartbeat valid.</div></div></Panel>
+    </div>
+    {confirm && <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"><Panel className="w-full max-w-sm p-5"><div className="font-semibold">Runner belum tersedia</div><p className="mt-2 text-sm text-slate-400">Aksi {confirm} belum bisa dijalankan karena agen VPS belum terhubung.</p><button onClick={() => setConfirm(null)} className="mt-5 w-full rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950">Mengerti</button></Panel></div>}
+  </>;
+}
+function UsersPage({ query, setQuery }: { query: string; setQuery: (s: string) => void }) {
+  return <><PageHeading eyebrow="Telegram audience" title="Pengguna & Chat" desc="Daftar chat yang pernah berinteraksi dengan bot, beserta metadata aktivitasnya."/><Panel className="mb-4 p-3"><div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-black/10 px-3"><Search size={16} className="text-slate-600"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Cari nama, username, atau Telegram ID..." className="h-10 w-full bg-transparent text-xs text-slate-200 outline-none placeholder:text-slate-600"/></div></Panel><Panel><div className="grid grid-cols-5 border-b border-white/[0.06] px-5 py-3 text-[10px] font-medium uppercase tracking-wider text-slate-600"><span className="col-span-2">Pengguna</span><span>Telegram ID</span><span>Pesan</span><span>Terakhir aktif</span></div><Empty icon={Users} title="Data pengguna belum tersedia" desc="Belum ada data yang dihubungkan ke dashboard. Instrumentasi webhook diperlukan untuk merekam metadata chat tanpa menyimpan isi pesan."/></Panel></>;
+}
+function LogsPage({ logLevel, setLogLevel }: { logLevel: string; setLogLevel: (s: string) => void }) {
+  return <><PageHeading eyebrow="Observability" title="Log aktivitas" desc="Jejak event, error, dan aktivitas sistem bot. Isi pesan Telegram tidak ditampilkan di sini." action={<button disabled className="inline-flex cursor-not-allowed items-center gap-2 rounded-xl border border-white/[0.08] px-3 py-2 text-xs text-slate-600"><RefreshCw size={13}/> Refresh</button>}/><Panel><div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] p-4"><div className="flex items-center gap-2 text-xs text-slate-400"><Terminal size={15}/> Stream log</div><select value={logLevel} onChange={e=>setLogLevel(e.target.value)} className="rounded-lg border border-white/10 bg-[#101a2b] px-3 py-2 text-xs text-slate-300 outline-none"><option>Semua level</option><option>Info</option><option>Warning</option><option>Error</option></select></div><Empty icon={Terminal} title="Belum ada event" desc="Sumber log belum terhubung. Setelah webhook dan runner diinstrumentasi, event akan tampil di sini."/></Panel></>;
+}
+function WarningsPage() {
+  return <><PageHeading eyebrow="System health" title="Peringatan" desc="Pantau masalah koneksi, kegagalan berulang, dan anomali resource server."/><Panel><Empty icon={ShieldCheck} title="Belum ada data peringatan" desc="Sistem belum menerima telemetry dari runner. Tidak ada status aman atau bermasalah yang akan diasumsikan tanpa data."/></Panel></>;
+}
+function SettingsPage() {
+  return <><PageHeading eyebrow="Configuration" title="Pengaturan koneksi" desc="Konfigurasi jembatan aman antara dashboard dan runner di server bot."/><div className="grid gap-5 lg:grid-cols-2"><Panel className="p-5"><div className="flex items-center gap-2 text-sm font-medium"><Zap size={16} className="text-cyan-300"/> Runner VPS</div><p className="mt-2 text-xs leading-5 text-slate-500">Agen runner perlu dipasang pada host yang benar-benar menjalankan proses bot. Dashboard ini tidak dapat mengontrol proses persisten secara langsung dari hosting web.</p><div className="mt-5 rounded-xl border border-amber-300/15 bg-amber-300/[0.04] p-3 text-xs text-amber-200">Status: belum dikonfigurasi</div><div className="mt-4 space-y-3 text-xs"><SettingRow label="Endpoint runner" value="Belum diatur"/><SettingRow label="Autentikasi" value="Belum terhubung"/><SettingRow label="Heartbeat" value="Belum tersedia"/></div></Panel><Panel className="p-5"><div className="flex items-center gap-2 text-sm font-medium"><ShieldCheck size={16} className="text-cyan-300"/> Keamanan & privasi</div><div className="mt-4 space-y-4"><SettingRow label="Kontrol proses" value="Terkunci sampai runner aktif"/><SettingRow label="Penyimpanan isi pesan" value="Tidak disimpan"/><SettingRow label="Kredensial" value="Server-side only"/></div><div className="mt-5 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-[11px] leading-5 text-slate-500">Jangan masukkan token Telegram, API hash, atau session string ke kolom browser. Simpan kredensial hanya melalui environment secrets di server.</div></Panel></div></>;
+}
+function SettingRow({ label, value }: { label: string; value: string }) { return <div className="flex items-center justify-between gap-3 border-b border-white/[0.05] pb-3 last:border-0 last:pb-0"><span className="text-slate-500">{label}</span><span className="text-right text-slate-300">{value}</span></div>; }
