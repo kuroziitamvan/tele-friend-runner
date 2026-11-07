@@ -881,9 +881,25 @@ async function handleUpdate(update: any) {
   const firstName = (from.first_name as string | undefined) ?? null;
   const text = (msg.text as string | undefined) ?? '';
 
-  await sb()
-    .from('bot_users')
-    .upsert({ chat_id: chatId, username, first_name: firstName }, { onConflict: 'chat_id' });
+  await sb().rpc('record_bot_chat_activity', {
+    p_chat_id: chatId,
+    p_username: username,
+    p_first_name: firstName,
+    p_chat_type: String(msg.chat.type ?? 'unknown'),
+  }).then(async ({ error }: { error: any }) => {
+    if (error) {
+      console.error('record_bot_chat_activity failed:', error.message);
+      await sb().from('bot_users')
+        .upsert({ chat_id: chatId, username, first_name: firstName }, { onConflict: 'chat_id' });
+    }
+  });
+  await sb().from('bot_monitor_events').insert({
+    level: 'info',
+    source: 'telegram-webhook',
+    message: 'Incoming Telegram update',
+  }).then(({ error }: { error: any }) => {
+    if (error) console.error('bot_monitor_events insert failed:', error.message);
+  });
 
   const settings = await getSettings();
   await announceOnlineIfNewDay(settings).catch(() => {});
