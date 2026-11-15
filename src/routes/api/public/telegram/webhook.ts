@@ -27,7 +27,8 @@ function sb(): any {
 async function recordControlActivity(update: any): Promise<void> {
   const message = update.message ?? update.edited_message ?? update.channel_post ?? update.callback_query?.message;
   const user = update.callback_query?.from ?? message?.from;
-  if (!Number.isSafeInteger(update.update_id) || !Number.isSafeInteger(message?.chat?.id)) return;
+  const chatId = message?.chat?.id;
+  if (!Number.isSafeInteger(chatId)) return;
 
   const displayName = [user?.first_name, user?.last_name]
     .filter((value) => typeof value === 'string')
@@ -35,14 +36,11 @@ async function recordControlActivity(update: any): Promise<void> {
     .slice(0, 128);
 
   try {
-    const { error } = await sb().rpc('control_record_update', {
-      p_update_id: update.update_id,
-      p_chat_id: message.chat.id,
-      p_user_id: Number.isSafeInteger(user?.id) ? user.id : null,
+    const { error } = await sb().rpc('record_bot_chat_activity', {
+      p_chat_id: chatId,
       p_username: typeof user?.username === 'string' ? user.username.slice(0, 64) : null,
-      p_name: displayName || (typeof message.chat.title === 'string' ? message.chat.title.slice(0, 128) : null),
-      p_type: String(message.chat.type ?? 'unknown').slice(0, 32),
-      p_is_message: !update.callback_query && !update.edited_message,
+      p_first_name: displayName || (typeof message.chat.title === 'string' ? message.chat.title.slice(0, 128) : null),
+      p_chat_type: String(message.chat.type ?? 'unknown').slice(0, 32),
     });
     if (error) console.error('Bot activity could not be recorded:', error.message);
   } catch {
