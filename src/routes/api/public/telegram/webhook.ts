@@ -1343,8 +1343,8 @@ async function handleUpdate(update: any) {
 
   // ==== /kirimakun (jumlah) (@user) : owner + seller ====
   if (cmd === '/kirimakun') {
-    if (!seller) {
-      await sendMessage(chatId, '❌ Fitur ini khusus owner & seller.');
+    if (!owner) {
+      await sendMessage(chatId, '❌ Perintah ini khusus owner.');
       return;
     }
     const args = stripCommand(text).split(/\s+/).filter(Boolean);
