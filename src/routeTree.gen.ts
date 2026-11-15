@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiAdminBotControlRouteImport } from './routes/api/admin/bot-control'
 import { Route as ApiPublicTelegramAnnounceRouteImport } from './routes/api/public/telegram/announce'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminBotControlRoute = ApiAdminBotControlRouteImport.update({
+  id: '/api/admin/bot-control',
+  path: '/api/admin/bot-control',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicTelegramAnnounceRoute =
@@ -33,35 +39,47 @@ const ApiPublicTelegramWebhookRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/admin/bot-control': typeof ApiAdminBotControlRoute
   '/api/public/telegram/announce': typeof ApiPublicTelegramAnnounceRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/admin/bot-control': typeof ApiAdminBotControlRoute
   '/api/public/telegram/announce': typeof ApiPublicTelegramAnnounceRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/admin/bot-control': typeof ApiAdminBotControlRoute
   '/api/public/telegram/announce': typeof ApiPublicTelegramAnnounceRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/api/public/telegram/announce' | '/api/public/telegram/webhook'
+    | '/'
+    | '/api/admin/bot-control'
+    | '/api/public/telegram/announce'
+    | '/api/public/telegram/webhook'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/public/telegram/announce' | '/api/public/telegram/webhook'
+  to:
+    | '/'
+    | '/api/admin/bot-control'
+    | '/api/public/telegram/announce'
+    | '/api/public/telegram/webhook'
   id:
     | '__root__'
     | '/'
+    | '/api/admin/bot-control'
     | '/api/public/telegram/announce'
     | '/api/public/telegram/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiAdminBotControlRoute: typeof ApiAdminBotControlRoute
   ApiPublicTelegramAnnounceRoute: typeof ApiPublicTelegramAnnounceRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
 }
@@ -73,6 +91,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/bot-control': {
+      id: '/api/admin/bot-control'
+      path: '/api/admin/bot-control'
+      fullPath: '/api/admin/bot-control'
+      preLoaderRoute: typeof ApiAdminBotControlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/telegram/announce': {
@@ -94,6 +119,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiAdminBotControlRoute: ApiAdminBotControlRoute,
   ApiPublicTelegramAnnounceRoute: ApiPublicTelegramAnnounceRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
 }

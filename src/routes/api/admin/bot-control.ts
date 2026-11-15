@@ -61,13 +61,25 @@ export const Route = createFileRoute('/api/admin/bot-control')({
           let users: unknown[] = [];
           let events: unknown[] = [];
           if (db) {
-            const { data } = await db.from('bot_users')
-              .select('chat_id, username, first_name, message_count, first_seen_at, last_seen_at, chat_type')
-              .order('chat_id', { ascending: false })
+            const { data, error } = await db.from('control_chats')
+              .select('chat_id, username, display_name, message_count, last_seen, chat_type')
+              .order('last_seen', { ascending: false })
               .limit(200);
-            users = data ?? [];
-            const { data: eventData } = await db.from('bot_monitor_events').select('id, level, source, message, created_at').order('created_at', { ascending: false }).limit(100);
-            events = eventData ?? [];
+            if (error) throw new Error('Data chat bot belum dapat dimuat.');
+            users = (data ?? []).map((chat) => ({
+              ...chat,
+              first_name: chat.display_name,
+              last_seen_at: chat.last_seen,
+            }));
+            const { data: eventData, error: eventError } = await db.from('control_events')
+              .select('id, level, source, message, created_at')
+              .order('created_at', { ascending: false })
+              .limit(100);
+            if (eventError) throw new Error('Log aktivitas bot belum dapat dimuat.');
+            events = (eventData ?? []).map((event) => ({
+              ...event,
+              level: event.level === 'warn' ? 'warning' : event.level,
+            }));
           }
           return Response.json({
             ok: true,
@@ -108,17 +120,19 @@ export const Route = createFileRoute('/api/admin/bot-control')({
             });
           }
           const info = await telegram('getWebhookInfo');
-          const active = Boolean(info?.url);
+          const currentUrl = String(info?.url ?? '');
+          const active = Boolean(currentUrl && currentUrl.replace(/\/$/, '') === webhookUrl.replace(/\/$/, ''));
           const db = supabaseAdmin();
           if (db) {
-            await db.from('bot_monitor_events').insert({
+            const { error } = await db.from('control_events').insert({
               level: 'info',
               source: 'control-panel',
               message: action === 'start' ? 'Webhook diaktifkan' : action === 'stop' ? 'Webhook dinonaktifkan' : 'Webhook dipasang ulang',
-              created_at: new Date().toISOString(),
-            }).then(() => undefined).catch(() => undefined);
+            });
+            if (error) console.error('Bot control event could not be saved:', error.message);
           }
-          return Response.json({ ok: true, action, status: active ? 'active' : 'stopped', webhook: { pending_updates: info?.pending_update_count ?? null, last_error: info?.last_error_message ?? null } });
+          const status = active ? 'active' : currentUrl ? 'different_webhook' : 'stopped';
+          return Response.json({ ok: true, action, status, webhook: { pending_updates: info?.pending_update_count ?? null, last_error: info?.last_error_message ?? null } });
         } catch (error) {
           return Response.json({ error: error instanceof Error ? error.message : 'Aksi gagal.' }, { status: 502 });
         }

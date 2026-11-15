@@ -24,6 +24,32 @@ function sb(): any {
   return _sb;
 }
 
+async function recordControlActivity(update: any): Promise<void> {
+  const message = update.message ?? update.edited_message ?? update.channel_post ?? update.callback_query?.message;
+  const user = update.callback_query?.from ?? message?.from;
+  if (!Number.isSafeInteger(update.update_id) || !Number.isSafeInteger(message?.chat?.id)) return;
+
+  const displayName = [user?.first_name, user?.last_name]
+    .filter((value) => typeof value === 'string')
+    .join(' ')
+    .slice(0, 128);
+
+  try {
+    const { error } = await sb().rpc('control_record_update', {
+      p_update_id: update.update_id,
+      p_chat_id: message.chat.id,
+      p_user_id: Number.isSafeInteger(user?.id) ? user.id : null,
+      p_username: typeof user?.username === 'string' ? user.username.slice(0, 64) : null,
+      p_name: displayName || (typeof message.chat.title === 'string' ? message.chat.title.slice(0, 128) : null),
+      p_type: String(message.chat.type ?? 'unknown').slice(0, 32),
+      p_is_message: !update.callback_query && !update.edited_message,
+    });
+    if (error) console.error('Bot activity could not be recorded:', error.message);
+  } catch {
+    console.error('Bot activity could not be recorded.');
+  }
+}
+
 // Navigasi menu: hapus pesan sebelumnya lalu kirim pesan baru.
 // Hanya dipakai untuk balasan pertama callback; hasil tambahan tetap dikirim normal.
 let _editTarget: { chat_id: number; message_id: number; back: boolean } | null = null;
@@ -823,6 +849,8 @@ async function announceLimitFullIfNeeded(settings: BotSettings): Promise<void> {
 
 
 async function handleUpdate(update: any) {
+  await recordControlActivity(update);
+
   // Callback queries (inline button clicks) — Refresh button on channel post
   if (update.callback_query) {
     const cq = update.callback_query;
@@ -880,26 +908,6 @@ async function handleUpdate(update: any) {
   const username = (from.username as string | undefined) ?? null;
   const firstName = (from.first_name as string | undefined) ?? null;
   const text = (msg.text as string | undefined) ?? '';
-
-  await sb().rpc('record_bot_chat_activity', {
-    p_chat_id: chatId,
-    p_username: username,
-    p_first_name: firstName,
-    p_chat_type: String(msg.chat.type ?? 'unknown'),
-  }).then(async ({ error }: { error: any }) => {
-    if (error) {
-      console.error('record_bot_chat_activity failed:', error.message);
-      await sb().from('bot_users')
-        .upsert({ chat_id: chatId, username, first_name: firstName }, { onConflict: 'chat_id' });
-    }
-  });
-  await sb().from('bot_monitor_events').insert({
-    level: 'info',
-    source: 'telegram-webhook',
-    message: 'Incoming Telegram update',
-  }).then(({ error }: { error: any }) => {
-    if (error) console.error('bot_monitor_events insert failed:', error.message);
-  });
 
   const settings = await getSettings();
   await announceOnlineIfNewDay(settings).catch(() => {});
@@ -1535,13 +1543,16 @@ export const Route = createFileRoute('/api/public/telegram/webhook')({
         } catch (e) {
           const message = e instanceof Error ? e.message : 'Unknown webhook handler error';
           console.error('handleUpdate error:', message);
-          await sb().from('bot_monitor_events').insert({
-            level: 'error',
-            source: 'telegram-webhook',
-            message: 'Webhook handler failed',
-          }).then(({ error }: { error: any }) => {
-            if (error) console.error('monitor error log failed:', error.message);
-          }).catch(() => {});
+          try {
+            const { error } = await sb().from('control_events').insert({
+              level: 'error',
+              source: 'telegram-webhook',
+              message: 'Webhook handler failed',
+            });
+            if (error) console.error('Bot error could not be recorded:', error.message);
+          } catch {
+            console.error('Bot error could not be recorded.');
+          }
         }
         return Response.json({ ok: true });
       },
