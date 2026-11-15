@@ -87,7 +87,7 @@ function addSellerDuration(from: Date, amount: number, unit: 'day' | 'month' | '
   return result;
 }
 function parseSellerDuration(input: string): Date | null {
-  const m = input.trim().toLowerCase().match(/^(\\d{1,3})\\s*(hari|day|days|bulan|bln|month|months|tahun|thn|year|years)$/);
+  const m = input.trim().toLowerCase().match(/^(\d{1,3})\s*(hari|day|days|bulan|bln|month|months|tahun|thn|year|years)$/);
   if (!m) return null;
   const amount = Number(m[1]);
   if (amount < 1 || amount > 120) return null;
