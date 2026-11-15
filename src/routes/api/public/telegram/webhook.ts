@@ -887,6 +887,13 @@ async function handleUpdate(update: any) {
   const firstName = (from.first_name as string | undefined) ?? null;
   const text = (msg.text as string | undefined) ?? '';
 
+  // Simpan identitas user agar owner bisa mencari seller lewat @username atau ID.
+  await sb().from('bot_users').upsert({
+    chat_id: chatId,
+    username,
+    first_name: firstName,
+  }, { onConflict: 'chat_id' });
+
   const settings = await getSettings();
   await announceOnlineIfNewDay(settings).catch(() => {});
   const owner = await isOwner(userId);
