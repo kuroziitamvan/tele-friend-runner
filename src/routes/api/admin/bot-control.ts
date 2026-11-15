@@ -123,7 +123,7 @@ export const Route = createFileRoute('/api/admin/bot-control')({
           const active = Boolean(currentUrl && currentUrl.replace(/\/$/, '') === webhookUrl.replace(/\/$/, ''));
           const db = supabaseAdmin();
           if (db) {
-            const { error } = await db.from('control_events').insert({
+            const { error } = await db.from('bot_monitor_events').insert({
               level: 'info',
               source: 'control-panel',
               message: action === 'start' ? 'Webhook diaktifkan' : action === 'stop' ? 'Webhook dinonaktifkan' : 'Webhook dipasang ulang',
