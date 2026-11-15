@@ -894,7 +894,7 @@ async function handleUpdate(update: any) {
 
   if (owner && msg.reply_to_message?.text?.includes('ADDSELLER_PENDING')) {
     const prompt = String(msg.reply_to_message.text);
-    const targetMatch = prompt.match(/User ID:\\s*<code>(\\d+)<\\/code>/);
+    const targetMatch = prompt.match(/User ID:\s*(\d+)/);
     const expiresAt = parseSellerDuration(text);
     if (!targetMatch) { await sendMessage(chatId, '❌ Target tidak terbaca. Ulangi /addseller.'); return; }
     if (!expiresAt) {
@@ -1444,7 +1444,7 @@ async function handleUpdate(update: any) {
 
   if (cmd === '/addseller') {
     if (!owner) { await sendMessage(chatId, '❌ Hanya owner.'); return; }
-    const arg = stripCommand(text).split(/\\s+/)[0];
+    const arg = stripCommand(text).split(/\s+/)[0];
     if (!arg) {
       await sendMessage(chatId, 'Format: <code>/addseller @username</code> atau <code>/addseller 123456789</code>');
       return;
@@ -1489,7 +1489,12 @@ async function handleUpdate(update: any) {
       .select('user_id, username, added_at, expires_at')
       .order('added_at', { ascending: true });
     const list = ((data ?? []) as any[])
-      .map((r, i) => `${i + 1}. ${r.username ? '@' + r.username : ''} <code>${r.user_id}</code>`)
+      .map((r, i) => {
+        const status = r.expires_at
+          ? (new Date(r.expires_at).getTime() > Date.now() ? `aktif sampai ${formatSellerExpiry(new Date(r.expires_at))}` : `KEDALUWARSA • ${formatSellerExpiry(new Date(r.expires_at))}`)
+          : 'seller lama (tanpa masa aktif)';
+        return `${i + 1}. ${r.username ? '@' + r.username : ''} <code>${r.user_id}</code>\n   ${status}`;
+      })
       .join('\n');
     await sendMessage(chatId, `🛒 <b>Daftar Seller</b> (${data?.length ?? 0})\n\n${list || '(kosong)'}`);
     return;
