@@ -24,29 +24,7 @@ function sb(): any {
   return _sb;
 }
 
-async function recordControlActivity(update: any): Promise<void> {
-  const message = update.message ?? update.edited_message ?? update.channel_post ?? update.callback_query?.message;
-  const user = update.callback_query?.from ?? message?.from;
-  const chatId = message?.chat?.id;
-  if (!Number.isSafeInteger(chatId)) return;
 
-  const displayName = [user?.first_name, user?.last_name]
-    .filter((value) => typeof value === 'string')
-    .join(' ')
-    .slice(0, 128);
-
-  try {
-    const { error } = await sb().rpc('record_bot_chat_activity', {
-      p_chat_id: chatId,
-      p_username: typeof user?.username === 'string' ? user.username.slice(0, 64) : null,
-      p_first_name: displayName || (typeof message.chat.title === 'string' ? message.chat.title.slice(0, 128) : null),
-      p_chat_type: String(message.chat.type ?? 'unknown').slice(0, 32),
-    });
-    if (error) console.error('Bot activity could not be recorded:', error.message);
-  } catch {
-    console.error('Bot activity could not be recorded.');
-  }
-}
 
 // Navigasi menu: hapus pesan sebelumnya lalu kirim pesan baru.
 // Hanya dipakai untuk balasan pertama callback; hasil tambahan tetap dikirim normal.
@@ -847,7 +825,6 @@ async function announceLimitFullIfNeeded(settings: BotSettings): Promise<void> {
 
 
 async function handleUpdate(update: any) {
-  await recordControlActivity(update);
 
   // Callback queries (inline button clicks) — Refresh button on channel post
   if (update.callback_query) {
