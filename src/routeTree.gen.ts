@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiAdminBotControlRouteImport } from './routes/api/admin/bot-control'
 import { Route as ApiPublicTelegramAnnounceRouteImport } from './routes/api/public/telegram/announce'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
+import { Route as ApiPublicGiftSpinRouteImport } from './routes/api/public/gift-spin'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -36,12 +37,18 @@ const ApiPublicTelegramWebhookRoute =
     path: '/api/public/telegram/webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicGiftSpinRoute = ApiPublicGiftSpinRouteImport.update({
+  id: '/api/public/gift-spin',
+  path: '/api/public/gift-spin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/admin/bot-control': typeof ApiAdminBotControlRoute
   '/api/public/telegram/announce': typeof ApiPublicTelegramAnnounceRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
+  '/api/public/gift-spin': typeof ApiPublicGiftSpinRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -63,6 +70,7 @@ export interface FileRouteTypes {
     | '/api/admin/bot-control'
     | '/api/public/telegram/announce'
     | '/api/public/telegram/webhook'
+    | '/api/public/gift-spin'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -82,6 +90,7 @@ export interface RootRouteChildren {
   ApiAdminBotControlRoute: typeof ApiAdminBotControlRoute
   ApiPublicTelegramAnnounceRoute: typeof ApiPublicTelegramAnnounceRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
+  ApiPublicGiftSpinRoute: typeof ApiPublicGiftSpinRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -114,6 +123,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicTelegramWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/gift-spin': {
+      id: '/api/public/gift-spin'
+      path: '/api/public/gift-spin'
+      fullPath: '/api/public/gift-spin'
+      preLoaderRoute: typeof ApiPublicGiftSpinRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -122,6 +138,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminBotControlRoute: ApiAdminBotControlRoute,
   ApiPublicTelegramAnnounceRoute: ApiPublicTelegramAnnounceRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
+  ApiPublicGiftSpinRoute: ApiPublicGiftSpinRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
