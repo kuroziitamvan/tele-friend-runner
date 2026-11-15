@@ -61,17 +61,16 @@ export const Route = createFileRoute('/api/admin/bot-control')({
           let users: unknown[] = [];
           let events: unknown[] = [];
           if (db) {
-            const { data, error } = await db.from('control_chats')
-              .select('chat_id, username, display_name, message_count, last_seen, chat_type')
-              .order('last_seen', { ascending: false })
+            const { data, error } = await db.from('bot_users')
+              .select('chat_id, username, first_name, message_count, last_seen_at, chat_type')
+              .order('last_seen_at', { ascending: false })
               .limit(200);
             if (error) throw new Error('Data chat bot belum dapat dimuat.');
             users = (data ?? []).map((chat) => ({
               ...chat,
-              first_name: chat.display_name,
-              last_seen_at: chat.last_seen,
+              first_name: chat.first_name,
             }));
-            const { data: eventData, error: eventError } = await db.from('control_events')
+            const { data: eventData, error: eventError } = await db.from('bot_monitor_events')
               .select('id, level, source, message, created_at')
               .order('created_at', { ascending: false })
               .limit(100);
