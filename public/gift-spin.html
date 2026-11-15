@@ -55,7 +55,8 @@ button:active{transform:scale(.98)}button:disabled{opacity:.45;cursor:not-allowe
  const colors = ["#6c5ce7","#13a89e","#e5a33d","#d84d83"];
  const canvas=document.getElementById("wheel"),ctx=canvas.getContext("2d"),button=document.getElementById("spin");
  const status=document.getElementById("status"),result=document.getElementById("result"),prizeText=document.getElementById("prize");
- const storageKey="kurozi_lucky_spin_claim_v1"; let rotation=0,spinning=false;
+ const storageKey="kurozi_lucky_spin_claim_v2",deviceKey="kurozi_lucky_device_v1";
+ let rotation=0,spinning=false;
  const arc=Math.PI*2/prizes.length;
  function draw(){
    const c=canvas.width/2,r=canvas.width/2-12;ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -67,26 +68,45 @@ button:active{transform:scale(.98)}button:disabled{opacity:.45;cursor:not-allowe
    });
    ctx.beginPath();ctx.arc(c,c,42,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.strokeStyle="#293958";ctx.lineWidth=10;ctx.stroke();
  }
+ function lockButton(message){
+   button.disabled=true;button.textContent="KESEMPATAN SUDAH DIGUNAKAN";
+   status.textContent=message;
+ }
  draw();
+ let deviceId=localStorage.getItem(deviceKey);
+ if(!deviceId){deviceId=crypto.randomUUID();localStorage.setItem(deviceKey,deviceId);}
  const saved=localStorage.getItem(storageKey);
  if(saved){
-   try{const data=JSON.parse(saved);prizeText.textContent=data.prize;result.classList.add("show");button.disabled=true;button.textContent="KESEMPATAN SUDAH DIGUNAKAN";status.textContent="Hasil spin tersimpan di perangkat ini.";}catch(e){localStorage.removeItem(storageKey);}
+   try{const data=JSON.parse(saved);prizeText.textContent=data.prize;result.classList.add("show");lockButton("Hadiahmu sudah tercatat.");}catch(e){localStorage.removeItem(storageKey);}
  }
- button.addEventListener("click",()=>{
-   if(spinning||localStorage.getItem(storageKey))return;
-   spinning=true;button.disabled=true;status.textContent="Roda sedang berputar...";
-   const chosen=Math.floor(Math.random()*prizes.length);
-   const turns=7+Math.random()*3;
-   const target=turns*Math.PI*2+(Math.PI*2-(chosen+.5)*arc);
+ button.addEventListener("click",async()=>{
+   if(spinning||button.disabled)return;
+   spinning=true;button.disabled=true;button.textContent="MEMPROSES...";
+   status.textContent="Memeriksa kesempatan dan hadiah yang masih tersedia...";
+   let response;
+   try{
+     const res=await fetch("/api/public/gift-spin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({deviceId})});
+     response=await res.json();
+     if(!res.ok||!response.ok)throw new Error(response.reason||"server_error");
+   }catch(error){
+     spinning=false;button.disabled=false;button.textContent="COBA LAGI";
+     const reason=error.message;
+     if(reason==="already_claimed"){lockButton("Perangkat atau jaringan ini sudah pernah mengambil hadiah. Satu kesempatan saja.");}
+     else if(reason==="sold_out"){lockButton("Semua hadiah sudah dimenangkan. Terima kasih sudah ikut!");}
+     else status.textContent="Gagal menghubungi server. Coba lagi beberapa saat.";
+     return;
+   }
+   const chosen=prizes.indexOf(response.prize);
+   if(chosen<0){spinning=false;lockButton("Hasil hadiah tidak valid. Hubungi admin.");return;}
+   status.textContent="Hadiah berhasil diamankan. Roda sedang berputar...";
+   const turns=7+Math.random()*3,target=turns*Math.PI*2+(Math.PI*2-(chosen+.5)*arc);
    const start=rotation,duration=5200,begin=performance.now();
    function animate(now){
      const t=Math.min(1,(now-begin)/duration),ease=1-Math.pow(1-t,5);
      rotation=start+(target-start)*ease;draw();
      if(t<1){requestAnimationFrame(animate);return;}
-     spinning=false;const won=prizes[chosen];
-     localStorage.setItem(storageKey,JSON.stringify({prize:won,at:new Date().toISOString()}));
-     prizeText.textContent=won;result.classList.add("show");button.textContent="KESEMPATAN SUDAH DIGUNAKAN";
-     status.textContent="Hadiah berhasil didapatkan. Hubungi admin untuk klaim.";
+     spinning=false;localStorage.setItem(storageKey,JSON.stringify({prize:response.prize,at:new Date().toISOString()}));
+     prizeText.textContent=response.prize;result.classList.add("show");lockButton("Hadiah berhasil didapatkan. Hubungi admin untuk klaim.");
    }
    requestAnimationFrame(animate);
  });
