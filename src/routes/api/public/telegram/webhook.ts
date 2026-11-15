@@ -76,8 +76,26 @@ async function isOwner(userId: number): Promise<boolean> {
   return !!data;
 }
 async function isSeller(userId: number): Promise<boolean> {
-  const { data } = await sb().from('bot_sellers').select('user_id').eq('user_id', userId).maybeSingle();
-  return !!data;
+  const { data } = await sb().from('bot_sellers').select('user_id, expires_at').eq('user_id', userId).maybeSingle();
+  return !!data && (!data.expires_at || new Date(data.expires_at).getTime() > Date.now());
+}
+function addSellerDuration(from: Date, amount: number, unit: 'day' | 'month' | 'year'): Date {
+  const result = new Date(from);
+  if (unit === 'day') result.setDate(result.getDate() + amount);
+  else if (unit === 'month') result.setMonth(result.getMonth() + amount);
+  else result.setFullYear(result.getFullYear() + amount);
+  return result;
+}
+function parseSellerDuration(input: string): Date | null {
+  const m = input.trim().toLowerCase().match(/^(\\d{1,3})\\s*(hari|day|days|bulan|bln|month|months|tahun|thn|year|years)$/);
+  if (!m) return null;
+  const amount = Number(m[1]);
+  if (amount < 1 || amount > 120) return null;
+  const unit = /^(hari|day|days)$/.test(m[2]) ? 'day' : /^(tahun|thn|year|years)$/.test(m[2]) ? 'year' : 'month';
+  return addSellerDuration(new Date(), amount, unit);
+}
+function formatSellerExpiry(date: Date): string {
+  return date.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'long', timeStyle: 'short' }) + ' WIB';
 }
 
 const SELLER_DAILY_LIMIT = 10;
@@ -538,19 +556,10 @@ function menuOwnerKb() {
   };
 }
 function menuSeller() {
-  return (
-    `╭─── 🛒 <b>PANEL SELLER</b> ───╮\n\n` +
-    `<blockquote>/akun (jumlah) — ambil akun\n/kirimakun (jumlah) (@user) — kirim ke user\n/cara — cara pakai akun AM</blockquote>\n` +
-    `⚠️ <b>Limit harian: ${SELLER_DAILY_LIMIT} akun</b>\n<i>Reset 00:00 WIB. Melewati limit = warning + laporan ke owner.</i>`
-  );
+  return `🛒 <b>MENU RESELLER</b>\n\nKetik <code>/akun (jumlah)</code> untuk mengambil akun. Maksimal 20 akun per pengambilan, tanpa batas harian.`;
 }
 function menuSellerKb() {
-  return {
-    inline_keyboard: [
-      [b('🎁 Ambil 1 Akun', '/akun 1', 'success'), b('📖 Cara Pakai', '/cara', 'primary')],
-      [ownerBtn],
-    ],
-  };
+  return { inline_keyboard: [[b('📦 Ambil Akun', '/akun 1', 'success')]] };
 }
 function menuUserFree(s: BotSettings) {
   return (
@@ -883,6 +892,28 @@ async function handleUpdate(update: any) {
   const owner = await isOwner(userId);
   const seller = owner || (await isSeller(userId));
 
+  if (owner && msg.reply_to_message?.text?.includes('ADDSELLER_PENDING')) {
+    const prompt = String(msg.reply_to_message.text);
+    const targetMatch = prompt.match(/User ID:\\s*<code>(\\d+)<\\/code>/);
+    const expiresAt = parseSellerDuration(text);
+    if (!targetMatch) { await sendMessage(chatId, '❌ Target tidak terbaca. Ulangi /addseller.'); return; }
+    if (!expiresAt) {
+      await sendMessage(chatId, '⚠️ Durasi tidak valid. Balas dengan <code>1 bulan</code>, <code>2 bulan</code>, <code>6 bulan</code>, <code>1 tahun</code>, atau <code>30 hari</code>.');
+      return;
+    }
+    const targetId = Number(targetMatch[1]);
+    const { data: targetUser } = await sb().from('bot_users').select('username').eq('chat_id', targetId).maybeSingle();
+    const { error } = await sb().from('bot_sellers').upsert({
+      user_id: targetId, username: targetUser?.username ?? null, added_by: userId,
+      added_at: new Date().toISOString(), expires_at: expiresAt.toISOString(),
+    }, { onConflict: 'user_id' });
+    if (error) { await sendMessage(chatId, `❌ Gagal mengaktifkan reseller: ${error.message}`); return; }
+    const expiry = formatSellerExpiry(expiresAt);
+    await sendMessage(chatId, `✅ Reseller aktif!\nID: <code>${targetId}</code>\nDurasi: <b>${text.trim()}</b>\nBerakhir: <b>${expiry}</b>`);
+    await sendMessage(targetId, `🎉 <b>Selamat! Kamu resmi menjadi Reseller Alight Motion.</b>\n\nDurasi: <b>${text.trim()}</b>\nMasa aktif sampai: <b>${expiry}</b>\n\n<b>Cara mengambil akun:</b>\nKetik <code>/akun 1</code> sampai <code>/akun 20</code>. Kamu bebas mengambil berkali-kali tanpa batas harian selama stok tersedia. Maksimal 20 akun per pengambilan.\n\nKetik /start untuk membuka menu reseller.`).catch(() => {});
+    return;
+  }
+
   // ==== Owner kirim FILE (.txt/.csv) berisi akun → auto baca & simpan ====
   if (owner && msg.document) {
     const doc = msg.document as { file_id: string; file_name?: string; file_size?: number };
@@ -1018,8 +1049,16 @@ async function handleUpdate(update: any) {
 
     }
 
+    if (seller && !owner) {
+      const { data: sellerInfo } = await sb().from('bot_sellers').select('expires_at').eq('user_id', userId).maybeSingle();
+      const expiry = sellerInfo?.expires_at ? formatSellerExpiry(new Date(sellerInfo.expires_at)) : 'tanpa batas (seller lama)';
+      await sendMessage(chatId, `🛒 <b>MENU RESELLER</b>\n\nMasa aktif sampai: <b>${expiry}</b>\n\nKetik <code>/akun (jumlah)</code> untuk mengambil akun. Maksimal <b>20 akun per pengambilan</b>, tanpa batas harian.`, {
+        reply_markup: { inline_keyboard: [[b('📦 Ambil Akun', '/akun 1', 'success')]] },
+      });
+      return;
+    }
     const role = owner ? '👑 Owner' : seller ? '🛒 Seller' : '👤 User';
-    let hint: string;
+    let hint;
     if (owner || seller) {
       hint = `\n\nKetik /listfitur untuk melihat perintah yang tersedia.`;
     } else if (settings.mode === 'free') {
@@ -1274,30 +1313,9 @@ async function handleUpdate(update: any) {
     }
     const args = stripCommand(text).split(/\s+/).filter(Boolean);
     const jumlah = parseInt(args[0] ?? '1', 10);
-    if (!Number.isFinite(jumlah) || jumlah <= 0 || jumlah > 100) {
-      await sendMessage(chatId, '⚠️ Format: <code>/akun (jumlah)</code> — misal <code>/akun 3</code> (1-100).');
+    if (!Number.isFinite(jumlah) || jumlah <= 0 || jumlah > 20) {
+      await sendMessage(chatId, '⚠️ Maksimal 20 akun setiap pengambilan. Format: <code>/akun 20</code>.');
       return;
-    }
-    // seller limit (owner bebas)
-    if (!owner) {
-      const used = await getSellerUsedToday(userId);
-      const sisaLimit = SELLER_DAILY_LIMIT - used;
-      if (sisaLimit <= 0) {
-        await sendMessage(
-          chatId,
-          `⚠️ <b>Limit harian tercapai</b>\nKamu sudah mengambil <b>${used}/${SELLER_DAILY_LIMIT}</b> akun hari ini. Coba lagi besok.`,
-        );
-        await reportAbuseToOwners({ seller_id: userId, seller_username: username, attempted: jumlah, already_used: used, command: `/akun ${jumlah}` });
-        return;
-      }
-      if (jumlah > sisaLimit) {
-        await sendMessage(
-          chatId,
-          `🚫 Melewati limit harian!\nSisa jatah kamu hari ini: <b>${sisaLimit}</b> akun (dari ${SELLER_DAILY_LIMIT}).\nLaporan otomatis dikirim ke owner.`,
-        );
-        await reportAbuseToOwners({ seller_id: userId, seller_username: username, attempted: jumlah, already_used: used, command: `/akun ${jumlah}` });
-        return;
-      }
     }
     const r = await sendAccountsTo(chatId, jumlah, username);
     if (r.kirim === 0) {
@@ -1307,12 +1325,10 @@ async function handleUpdate(update: any) {
     if (r.kirim < jumlah) {
       await sendMessage(chatId, `⚠️ Stok tersisa hanya ${r.kirim}, dikirim semuanya.`);
     }
-    if (!owner) await addSellerUsage(userId, r.sukses);
-    const usedNow = owner ? null : await getSellerUsedToday(userId);
     await sendMessage(
       chatId,
       `✅ Terkirim <b>${r.sukses}</b> akun.${r.gagal ? `\n❌ Gagal: ${r.gagal}` : ''}\n📦 Sisa stok: <b>${r.sisa}</b>.` +
-        (owner ? '' : `\n📊 Limit harian: <b>${usedNow}/${SELLER_DAILY_LIMIT}</b>`),
+        (!owner ? '\\n♾️ Tanpa batas harian.' : ''),
     );
     return;
   }
@@ -1427,29 +1443,18 @@ async function handleUpdate(update: any) {
   }
 
   if (cmd === '/addseller') {
-    if (!owner) {
-      await sendMessage(chatId, '❌ Hanya owner.');
-      return;
-    }
-    const arg = stripCommand(text).split(/\s+/)[0];
+    if (!owner) { await sendMessage(chatId, '❌ Hanya owner.'); return; }
+    const arg = stripCommand(text).split(/\\s+/)[0];
     if (!arg) {
       await sendMessage(chatId, 'Format: <code>/addseller @username</code> atau <code>/addseller 123456789</code>');
       return;
     }
     const t = await resolveTargetUser(arg);
     if (!t) {
-      await sendMessage(chatId, `❌ User <b>${arg}</b> belum /start ke bot. Kalau pakai user_id, dia tetap wajib /start dulu.`);
+      await sendMessage(chatId, `❌ User <b>${arg}</b> belum /start ke bot. Minta dia buka bot dan ketik /start dulu.`);
       return;
     }
-    const { error } = await sb()
-      .from('bot_sellers')
-      .upsert({ user_id: t.chat_id, username: t.username, added_by: userId }, { onConflict: 'user_id' });
-    if (error) {
-      await sendMessage(chatId, `❌ Error: ${error.message}`);
-      return;
-    }
-    await sendMessage(chatId, `✅ ${t.username ? '@' + t.username : t.chat_id} sekarang seller.`);
-    await sendMessage(t.chat_id, `🛒 Kamu diangkat menjadi <b>Seller</b>!\nKetik /listfitur untuk lihat perintah baru.`).catch(() => {});
+    await sendMessage(chatId, `🕒 <b>ADDSELLER_PENDING</b>\nTarget: ${t.username ? '@' + t.username : 'tanpa username'}\nUser ID: <code>${t.chat_id}</code>\n\nBalas pesan ini dengan durasi reseller, contoh: <code>1 bulan</code>, <code>2 bulan</code>, <code>6 bulan</code>, <code>1 tahun</code> atau <code>30 hari</code>.`);
     return;
   }
 
@@ -1481,7 +1486,7 @@ async function handleUpdate(update: any) {
     }
     const { data } = await sb()
       .from('bot_sellers')
-      .select('user_id, username, added_at')
+      .select('user_id, username, added_at, expires_at')
       .order('added_at', { ascending: true });
     const list = ((data ?? []) as any[])
       .map((r, i) => `${i + 1}. ${r.username ? '@' + r.username : ''} <code>${r.user_id}</code>`)
