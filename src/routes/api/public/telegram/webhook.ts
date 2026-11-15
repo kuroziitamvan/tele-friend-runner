@@ -1542,7 +1542,7 @@ export const Route = createFileRoute('/api/public/telegram/webhook')({
           const message = e instanceof Error ? e.message : 'Unknown webhook handler error';
           console.error('handleUpdate error:', message);
           try {
-            const { error } = await sb().from('control_events').insert({
+            const { error } = await sb().from('bot_monitor_events').insert({
               level: 'error',
               source: 'telegram-webhook',
               message: 'Webhook handler failed',
