@@ -916,7 +916,7 @@ async function handleUpdate(update: any) {
     }, { onConflict: 'user_id' });
     if (error) { await sendMessage(chatId, `❌ Gagal mengaktifkan reseller: ${error.message}`); return; }
     const expiry = formatSellerExpiry(expiresAt);
-    await sendMessage(chatId, `✅ Reseller aktif!\nID: <code>${targetId}</code>\nDurasi: <b>${text.trim()}</b>\nBerakhir: <b>${expiry}</b>`);
+    await sendMessage(chatId, `✅ <b>BERHASIL MENAMBAHKAN RESELLER!</b>\n\nTarget: ${targetUser?.username ? '@' + targetUser.username : 'tanpa username'}\nUser ID: <code>${targetId}</code>\nDurasi: <b>${text.trim()}</b>\nStatus: <b>Aktif</b>\nBerakhir: <b>${expiry}</b>`);
     await sendMessage(targetId, `🎉 <b>Selamat! Kamu resmi menjadi Reseller Alight Motion.</b>\n\nDurasi: <b>${text.trim()}</b>\nMasa aktif sampai: <b>${expiry}</b>\n\n<b>Cara mengambil akun:</b>\nKetik <code>/akun 1</code> sampai <code>/akun 20</code>. Kamu bebas mengambil berkali-kali tanpa batas harian selama stok tersedia. Maksimal 20 akun per pengambilan.\n\nKetik /start untuk membuka menu reseller.`).catch(() => {});
     return;
   }
@@ -1461,7 +1461,7 @@ async function handleUpdate(update: any) {
       await sendMessage(chatId, `❌ User <b>${arg}</b> belum /start ke bot. Minta dia buka bot dan ketik /start dulu.`);
       return;
     }
-    await sendMessage(chatId, `🕒 <b>ADDSELLER_PENDING</b>\nTarget: ${t.username ? '@' + t.username : 'tanpa username'}\nUser ID: <code>${t.chat_id}</code>\n\nBalas pesan ini dengan durasi reseller, contoh: <code>1 bulan</code>, <code>2 bulan</code>, <code>6 bulan</code>, <code>1 tahun</code> atau <code>30 hari</code>.`);
+    await sendMessage(chatId, `🕒 <b>ADDSELLER_PENDING</b>\nTarget: ${t.username ? '@' + t.username : 'tanpa username'}\nUser ID: <code>${t.chat_id}</code>\n\nBalas pesan ini dengan durasi reseller, contoh: <code>1 bulan</code>, <code>2 bulan</code>, <code>6 bulan</code>, <code>1 tahun</code> atau <code>30 hari</code>.`, { reply_markup: { force_reply: true, input_field_placeholder: 'Balas: 1 bulan' } });
     return;
   }
 
