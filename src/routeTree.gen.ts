@@ -55,6 +55,7 @@ export interface FileRoutesByTo {
   '/api/admin/bot-control': typeof ApiAdminBotControlRoute
   '/api/public/telegram/announce': typeof ApiPublicTelegramAnnounceRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
+  '/api/public/gift-spin': typeof ApiPublicGiftSpinRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,6 +63,7 @@ export interface FileRoutesById {
   '/api/admin/bot-control': typeof ApiAdminBotControlRoute
   '/api/public/telegram/announce': typeof ApiPublicTelegramAnnounceRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
+  '/api/public/gift-spin': typeof ApiPublicGiftSpinRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -83,6 +85,7 @@ export interface FileRouteTypes {
     | '/api/admin/bot-control'
     | '/api/public/telegram/announce'
     | '/api/public/telegram/webhook'
+    | '/api/public/gift-spin'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
