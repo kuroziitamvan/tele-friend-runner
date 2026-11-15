@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { createClient } from '@supabase/supabase-js';
+import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { createHash, timingSafeEqual } from 'crypto';
 
 const GATEWAY_URL = 'https://connector-gateway.lovable.dev/telegram';
@@ -14,14 +14,8 @@ function safeEqual(a: string, b: string): boolean {
   return A.length === B.length && timingSafeEqual(A, B);
 }
 
-let _sb: any = null;
 function sb(): any {
-  if (!_sb) {
-    _sb = createClient(process.env.TELEFRIEND_SUPABASE_URL!, process.env.TELEFRIEND_SUPABASE_SERVICE_ROLE_KEY!, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-  }
-  return _sb;
+  return supabaseAdmin;
 }
 
 
