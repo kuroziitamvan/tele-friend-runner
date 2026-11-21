@@ -569,7 +569,7 @@ function menuOwner() {
     `<b>🛒 Seller & Owner</b>\n<blockquote expandable>` +
     `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n/listfitur — lihat menu ini</blockquote>\n` +
     `<b>⚙️ Pengaturan</b>\n<blockquote expandable>` +
-    `/mode free | sale — ganti mode\n/setfree channel=@x min=2 max=4 limit=12\n/setcara &lt;teks&gt; — teks cara pakai\n/histfree [today|N|all] — histori klaim free</blockquote>\n` +
+    `/mode free | maintenance — ganti mode\n/setfree channel=@x min=2 max=4 limit=12\n/setcara &lt;teks&gt; — teks cara pakai\n/histfree [today|N|all] — histori klaim free</blockquote>\n` +
     `<b>📦 Stok & Akun</b>\n<blockquote expandable>` +
     `/addakun — tambah akun (teks / file .txt)\n/listakun — cek stok\n/cek [email] — cek email aktif (buang yang mati)\n/backup — file txt sisa akun</blockquote>\n` +
     `<b>🧑‍💼 Seller</b>\n<blockquote expandable>` +
@@ -629,7 +629,7 @@ async function resolveTargetUser(arg: string): Promise<{ chat_id: number; userna
 
 // ============ FREE MODE HELPERS ============
 type BotSettings = {
-  mode: 'free' | 'sale';
+  mode: 'free' | 'maintenance';
   free_channel: string;
   free_accounts_min: number;
   free_accounts_max: number;
@@ -642,8 +642,9 @@ type BotSettings = {
 
 async function getSettings(): Promise<BotSettings> {
   const { data } = await sb().from('bot_settings').select('*').eq('id', 1).maybeSingle();
-  return (data as BotSettings) ?? {
-    mode: 'sale', free_channel: '@ampremiumfre',
+  if (data) return { ...(data as BotSettings), mode: (data as any).mode === 'free' ? 'free' : 'maintenance' };
+  return {
+    mode: 'maintenance', free_channel: '@ampremiumfre',
     free_accounts_min: 2, free_accounts_max: 4, free_daily_limit: 12,
     free_instructions: '',
     last_online_date: null, last_limit_full_date: null,
@@ -735,13 +736,13 @@ async function renderAnnounce(
   const sisaSlot = Math.max(0, settings.free_daily_limit - klaim);
   const habis = settings.mode === 'free' && sisaSlot === 0;
   const auto = settings.mode !== 'free'
-    ? '⚪️ <b>Bot ONLINE — Mode SALE</b>'
+    ? '🛠️ <b>Bot dalam MODE MAINTENANCE</b>'
     : habis
       ? '🚫 <b>Kuota FREE hari ini SUDAH HABIS</b>'
       : '🟢 <b>Bot ONLINE — Mode FREE aktif</b>';
   const head = header ?? auto;
   const body = settings.mode !== 'free'
-    ? `Mode free sedang non-aktif. Nantikan info berikutnya.`
+    ? `Bot sedang dalam pemeliharaan. Fitur klaim akun sementara tidak tersedia.`
     : habis
       ? `Semua ${settings.free_daily_limit} slot untuk hari ini sudah terpakai.\nSilakan coba lagi besok jam <b>00:00 WIB</b>. 🙏\n\nTetap follow channel biar dapat notif saat bot restock. ✨`
       : `📦 Stok akun tersedia: <b>${stok}</b>\n🎁 Slot free hari ini: <b>${sisaSlot}/${settings.free_daily_limit}</b> tersisa\n\nCara klaim:\n1. Follow channel ini ✅\n2. Buka bot dan ketik /free\n3. Bot kirim kode → balas kodenya → dapat ${settings.free_accounts_min}-${settings.free_accounts_max} akun\n\n➡️ Chat bot: @byjepri_bot\n\n⏰ Reset kuota tiap jam 00:00 WIB.`;
@@ -944,6 +945,11 @@ async function handleUpdate(update: any) {
   await announceOnlineIfNewDay(settings).catch(() => {});
   const owner = await isOwner(userId);
   const seller = owner || (await isSeller(userId));
+
+  if (settings.mode === 'maintenance' && !owner) {
+    await sendMessage(chatId, '🛠️ <b>BOT SEDANG MAINTENANCE</b>\\n\\nKami sedang melakukan pemeliharaan sistem. Semua layanan pengambilan akun sementara dihentikan. Silakan coba lagi nanti.\\n\\nTerima kasih atas pengertiannya.');
+    return;
+  }
 
   if (owner && msg.reply_to_message?.text?.includes('ADDSELLER_PENDING')) {
     const prompt = String(msg.reply_to_message.text);
@@ -1245,12 +1251,12 @@ async function handleUpdate(update: any) {
     if (!owner) return;
     const args = stripCommand(text).split(/\s+/).filter(Boolean);
     if (args.length === 0) {
-      await sendMessage(chatId, `⚙️ Mode aktif: <b>${settings.mode.toUpperCase()}</b>\n\nGanti: <code>/mode free</code> atau <code>/mode sale</code>`);
+      await sendMessage(chatId, `⚙️ Mode aktif: <b>${settings.mode.toUpperCase()}</b>\n\nGanti: <code>/mode free</code> atau <code>/mode maintenance</code>`);
       return;
     }
     const target = args[0].toLowerCase();
-    if (target !== 'free' && target !== 'sale') {
-      await sendMessage(chatId, '⚠️ Mode harus <code>free</code> atau <code>sale</code>.');
+    if (target !== 'free' && target !== 'maintenance') {
+      await sendMessage(chatId, '⚠️ Mode harus <code>free</code> atau <code>maintenance</code>.');
       return;
     }
     const { error } = await updateSettings({ mode: target });
