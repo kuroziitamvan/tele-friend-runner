@@ -590,7 +590,10 @@ function menuSeller() {
   return `🛒 <b>MENU RESELLER</b>\n\nKetik <code>/akun (jumlah)</code> untuk mengambil akun. Maksimal 20 akun per pengambilan, tanpa batas harian.`;
 }
 function menuSellerKb() {
-  return { inline_keyboard: [[b('📦 Ambil Akun', '/akun 1', 'success')]] };
+  return { inline_keyboard: [
+    [b('📦 Ambil Akun', '/akun 1', 'success')],
+    [{ text: '🗓️ Masa Aktif', callback_data: 'seller_status' }, { text: '🔄 Perpanjang', callback_data: 'renew_seller_request' }],
+  ] };
 }
 function menuUserFree(s: BotSettings) {
   return (
@@ -881,6 +884,19 @@ async function handleUpdate(update: any) {
           _editTarget = null;
         }
       }
+      return;
+    }
+    if (data === 'seller_status' && cq.message?.chat?.id) {
+      const sellerId = Number(cq.from?.id);
+      const { data: sellerRow } = await sb().from('bot_sellers').select('user_id, expires_at').eq('user_id', sellerId).maybeSingle();
+      if (!sellerRow) {
+        await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'Data reseller tidak ditemukan.', show_alert: true });
+        return;
+      }
+      const expired = !!sellerRow.expires_at && new Date(sellerRow.expires_at).getTime() <= Date.now();
+      const expiryText = sellerRow.expires_at ? formatSellerExpiry(new Date(sellerRow.expires_at)) : 'Tanpa batas waktu';
+      await tg('answerCallbackQuery', { callback_query_id: cq.id, text: expired ? 'Masa aktif sudah berakhir.' : 'Masa aktif reseller masih tersedia.' });
+      await sendMessage(cq.message.chat.id, `🗓️ <b>MASA AKTIF RESELLER</b>\\n\\nStatus: <b>${expired ? 'Berakhir' : 'Aktif'}</b>\\nBerakhir: <b>${expiryText}</b>`);
       return;
     }
     if (data === 'renew_seller_request' && cq.message?.chat?.id) {
