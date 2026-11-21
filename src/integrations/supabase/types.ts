@@ -44,6 +44,27 @@ export type Database = {
         }
         Relationships: []
       }
+      bot_admin_audit_logs: {
+        Row: {
+          command: string
+          created_at: string
+          id: number
+          owner_id: number
+        }
+        Insert: {
+          command: string
+          created_at?: string
+          id?: number
+          owner_id: number
+        }
+        Update: {
+          command?: string
+          created_at?: string
+          id?: number
+          owner_id?: number
+        }
+        Relationships: []
+      }
       bot_owners: {
         Row: {
           added_at: string
@@ -63,18 +84,27 @@ export type Database = {
         Row: {
           added_at: string
           added_by: number | null
+          expires_at: string | null
+          reminder_3_sent_at: string | null
+          reminder_5_sent_at: string | null
           user_id: number
           username: string | null
         }
         Insert: {
           added_at?: string
           added_by?: number | null
+          expires_at?: string | null
+          reminder_3_sent_at?: string | null
+          reminder_5_sent_at?: string | null
           user_id: number
           username?: string | null
         }
         Update: {
           added_at?: string
           added_by?: number | null
+          expires_at?: string | null
+          reminder_3_sent_at?: string | null
+          reminder_5_sent_at?: string | null
           user_id?: number
           username?: string | null
         }
@@ -422,6 +452,50 @@ export type Database = {
         }
         Relationships: []
       }
+      gift_prize_claims: {
+        Row: {
+          claimed_at: string
+          device_id: string
+          ip_hash: string
+          prize: string
+        }
+        Insert: {
+          claimed_at?: string
+          device_id: string
+          ip_hash: string
+          prize: string
+        }
+        Update: {
+          claimed_at?: string
+          device_id?: string
+          ip_hash?: string
+          prize?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_prize_claims_prize_fkey"
+            columns: ["prize"]
+            isOneToOne: true
+            referencedRelation: "gift_prize_inventory"
+            referencedColumns: ["prize"]
+          },
+        ]
+      }
+      gift_prize_inventory: {
+        Row: {
+          claimed_at: string | null
+          prize: string
+        }
+        Insert: {
+          claimed_at?: string | null
+          prize: string
+        }
+        Update: {
+          claimed_at?: string | null
+          prize?: string
+        }
+        Relationships: []
+      }
       seller_abuse_log: {
         Row: {
           already_used: number
@@ -496,6 +570,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_random_gift: {
+        Args: { p_device_id: string; p_ip_hash: string }
+        Returns: Json
+      }
       control_claim_action: {
         Args: { p_action: string; p_actor: string }
         Returns: string
