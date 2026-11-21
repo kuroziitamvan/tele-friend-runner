@@ -493,11 +493,13 @@ async function notifyOwnersAccountDelivery(entry: {
     timeStyle: 'short',
   });
   const message =
-    `📥 <b>Pengambilan Akun ${entry.source} Berhasil</b>\\n\\n` +
-    `Pengguna: <b>${who}</b>\\n` +
-    `User ID: <code>${entry.user_id}</code>\\n` +
-    `Jumlah terkirim: <b>${entry.accounts}</b> akun\\n` +
-    `Waktu: ${stamp} WIB`;
+    `📥 <b>AKUN ${entry.source} BERHASIL DIAMBIL</b>\n` +
+    `━━━━━━━━━━━━━━━━━━\n` +
+    `👤 Pengguna: <b>${who}</b>\n` +
+    `🆔 User ID: <code>${entry.user_id}</code>\n` +
+    `📦 Jumlah: <b>${entry.accounts} akun</b>\n` +
+    `🕒 Waktu: <b>${stamp} WIB</b>\n` +
+    `━━━━━━━━━━━━━━━━━━`;
   await Promise.all([...ids].map((id) => sendMessage(id, message).catch((error) => {
     console.error('Gagal mengirim notifikasi pengambilan akun ke owner:', id, error);
   })));
