@@ -896,7 +896,7 @@ async function handleUpdate(update: any) {
       const expired = !!sellerRow.expires_at && new Date(sellerRow.expires_at).getTime() <= Date.now();
       const expiryText = sellerRow.expires_at ? formatSellerExpiry(new Date(sellerRow.expires_at)) : 'Tanpa batas waktu';
       await tg('answerCallbackQuery', { callback_query_id: cq.id, text: expired ? 'Masa aktif sudah berakhir.' : 'Masa aktif reseller masih tersedia.' });
-      await sendMessage(cq.message.chat.id, `🗓️ <b>MASA AKTIF RESELLER</b>\\n\\nStatus: <b>${expired ? 'Berakhir' : 'Aktif'}</b>\\nBerakhir: <b>${expiryText}</b>`);
+      await sendMessage(cq.message.chat.id, `🗓️ <b>MASA AKTIF RESELLER</b>\n\nStatus: <b>${expired ? 'Berakhir' : 'Aktif'}</b>\nBerakhir: <b>${expiryText}</b>`);
       return;
     }
     if (data === 'renew_seller_request' && cq.message?.chat?.id) {
