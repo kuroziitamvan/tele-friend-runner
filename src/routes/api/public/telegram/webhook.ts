@@ -474,6 +474,35 @@ async function saveAccounts(
 }
 
 
+async function notifyOwnersAccountDelivery(entry: {
+  user_id: number;
+  username: string | null;
+  accounts: number;
+  source: 'FREE' | 'RESELLER';
+}): Promise<void> {
+  if (entry.accounts <= 0) return;
+  const { data: owners } = await sb().from('bot_owners').select('user_id');
+  const ids = new Set<number>([
+    ...OWNER_IDS,
+    ...((owners ?? []) as Array<{ user_id: number }>).map((o) => Number(o.user_id)),
+  ]);
+  const who = entry.username ? '@' + entry.username : '(tanpa username)';
+  const stamp = new Date().toLocaleString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+  const message =
+    `📥 <b>Pengambilan Akun ${entry.source} Berhasil</b>\\n\\n` +
+    `Pengguna: <b>${who}</b>\\n` +
+    `User ID: <code>${entry.user_id}</code>\\n` +
+    `Jumlah terkirim: <b>${entry.accounts}</b> akun\\n` +
+    `Waktu: ${stamp} WIB`;
+  await Promise.all([...ids].map((id) => sendMessage(id, message).catch((error) => {
+    console.error('Gagal mengirim notifikasi pengambilan akun ke owner:', id, error);
+  })));
+}
+
 async function sendAccountsTo(
   targetChatId: number,
   jumlah: number,
@@ -1013,6 +1042,7 @@ async function handleUpdate(update: any) {
     await sb().from('free_daily_claims').insert({
       usage_date: todayJakarta(), user_id: userId, username, accounts_given: r.sukses,
     });
+    await notifyOwnersAccountDelivery({ user_id: userId, username, accounts: r.sukses, source: 'FREE' });
     await sendMessage(chatId, `✅ Berhasil klaim <b>${r.sukses}</b> akun AM Free!\n\n${settings.free_instructions}`);
     await announceLimitFullIfNeeded(settings).catch(() => {});
     return;
@@ -1325,6 +1355,9 @@ async function handleUpdate(update: any) {
       return;
     }
     const r = await sendAccountsTo(chatId, jumlah, username);
+    if (!owner && r.sukses > 0) {
+      await notifyOwnersAccountDelivery({ user_id: userId, username, accounts: r.sukses, source: 'RESELLER' });
+    }
     if (r.kirim === 0) {
       await sendMessage(chatId, '⚠️ Stok akun habis.');
       return;
