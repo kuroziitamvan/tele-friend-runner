@@ -883,6 +883,29 @@ async function handleUpdate(update: any) {
       }
       return;
     }
+    if (data === 'renew_seller_request' && cq.message?.chat?.id) {
+      const sellerId = Number(cq.from?.id);
+      const { data: sellerRow } = await sb().from('bot_sellers').select('user_id, username, expires_at').eq('user_id', sellerId).maybeSingle();
+      if (!sellerRow || (sellerRow.expires_at && new Date(sellerRow.expires_at).getTime() <= Date.now())) {
+        await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'Masa aktif reseller sudah berakhir.', show_alert: true });
+        return;
+      }
+      const { data: owners } = await sb().from('bot_owners').select('user_id');
+      const ownerIds = new Set<number>([...OWNER_IDS, ...((owners ?? []) as Array<{ user_id: number }>).map((o) => Number(o.user_id))]);
+      const expiryText = sellerRow.expires_at ? formatSellerExpiry(new Date(sellerRow.expires_at)) : 'tanpa batas';
+      const ownerMessage =
+        '🔔 <b>PERMINTAAN PERPANJANGAN RESELLER</b>\\n\\n' +
+        `👤 Reseller: ${sellerRow.username ? '@' + sellerRow.username : '(tanpa username)'}\\n` +
+        `🆔 User ID: <code>${sellerId}</code>\\n` +
+        `📅 Masa aktif saat ini: ${expiryText}\\n\\n` +
+        'Reseller meminta owner menghubungi untuk perpanjangan.';
+      await Promise.all([...ownerIds].map((id) => sendMessage(id, ownerMessage, {
+        reply_markup: { inline_keyboard: [[{ text: '💬 Chat reseller', url: `tg://user?id=${sellerId}` }]] },
+      }).catch((error) => console.error('Renewal request owner notification failed:', id, error))));
+      await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'Permintaan perpanjangan sudah dikirim ke owner.' });
+      await sendMessage(sellerId, '✅ Permintaan perpanjangan sudah dikirim ke owner. Tunggu owner menghubungi kamu.');
+      return;
+    }
     if (data === 'check_free_membership' && cq.message?.chat?.id) {
       await tg('answerCallbackQuery', {
         callback_query_id: cq.id,
@@ -1072,6 +1095,11 @@ async function handleUpdate(update: any) {
   }
 
   const cmd = text.split(/\s|@/)[0].toLowerCase();
+  if (owner && cmd.startsWith('/')) {
+    await sb().from('bot_admin_audit_logs').insert({ owner_id: userId, command: text.slice(0, 500) })
+      .then(({ error }: any) => { if (error) console.error('Admin audit log failed:', error.message); })
+      .catch((error: unknown) => console.error('Admin audit log failed:', error));
+  }
 
   if (cmd === '/start') {
     // 🚀 Rocket loading animation 1% → 100%, lalu dihapus, lalu tampilkan menu
