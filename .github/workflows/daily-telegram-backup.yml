@@ -1,0 +1,30 @@
+name: Daily Telegram Backup
+
+on:
+  schedule:
+    # 00:00 WIB (17:00 UTC)
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-telegram-backup
+  cancel-in-progress: false
+
+jobs:
+  send-daily-backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger daily report and account backup
+        env:
+          ANNOUNCE_URL: https://tele-friend-runner.lovable.app/api/public/telegram/announce
+        run: |
+          echo "Triggering daily Telegram report and backup..."
+          curl --fail --show-error --silent \
+            --retry 3 --retry-delay 20 --retry-all-errors \
+            --max-time 120 \
+            "$ANNOUNCE_URL"
+          echo "Daily announce endpoint responded successfully."
