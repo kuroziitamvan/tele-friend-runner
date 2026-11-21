@@ -882,6 +882,21 @@ async function handleUpdate(update: any) {
       }
       return;
     }
+    if (data === 'check_free_membership' && cq.message?.chat?.id) {
+      await tg('answerCallbackQuery', {
+        callback_query_id: cq.id,
+        text: '🔎 Mengecek keanggotaan channel...',
+      });
+      await handleUpdate({
+        message: {
+          chat: cq.message.chat,
+          from: cq.from,
+          text: '/free',
+          fromMenu: true,
+        },
+      });
+      return;
+    }
     if (data === 'refresh_announce' && cq.message?.chat?.id && cq.message?.message_id) {
       const s = await getSettings();
       const { text, markup } = await renderAnnounce(s);
@@ -1191,10 +1206,9 @@ async function handleUpdate(update: any) {
         {
           reply_markup: {
             inline_keyboard: [[
-              { text: `📣 Follow ${settings.free_channel}`, url: `https://t.me/${chUser}` },
-              { text: '✅ Sudah follow', callback_data: 'noop' },
+              { text: `📣 Gabung Channel`, url: `https://t.me/${chUser}` },
             ], [
-              { text: '🔁 Cek ulang & lanjut', url: `https://t.me/${(process.env.BOT_USERNAME ?? 'am_premiumfre_bot').replace(/^@/, '')}?start=free` },
+              { text: '✅ Sudah Join — Cek Sekarang', callback_data: 'check_free_membership' },
             ]],
           },
         },
