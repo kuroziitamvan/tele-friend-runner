@@ -96,8 +96,60 @@ async function sendBackup(): Promise<void> {
   }
 }
 
+function jakartaDateKey(value: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(value);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+async function sendSellerRenewalReminders(): Promise<void> {
+  const { data: sellers, error } = await sb()
+    .from('bot_sellers')
+    .select('user_id, username, expires_at, reminder_5_sent_at, reminder_3_sent_at')
+    .not('expires_at', 'is', null)
+    .gt('expires_at', new Date().toISOString());
+  if (error) throw error;
+
+  const today = jakartaDateKey(new Date());
+  const todayUtc = new Date(today + 'T00:00:00Z').getTime();
+  for (const seller of (sellers ?? []) as Array<{
+    user_id: number; username: string | null; expires_at: string;
+    reminder_5_sent_at: string | null; reminder_3_sent_at: string | null;
+  }>) {
+    const expiryKey = jakartaDateKey(new Date(seller.expires_at));
+    const daysLeft = Math.round((new Date(expiryKey + 'T00:00:00Z').getTime() - todayUtc) / 86400000);
+    if (daysLeft !== 5 && daysLeft !== 3) continue;
+    const column = daysLeft === 5 ? 'reminder_5_sent_at' : 'reminder_3_sent_at';
+    if (seller[column]) continue;
+
+    const expiryLabel = new Date(seller.expires_at).toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta', dateStyle: 'long', timeStyle: 'short',
+    }) + ' WIB';
+    const text =
+      `⏳ <b>MASA AKTIF RESELLER TERSISA ${daysLeft} HARI</b>\\n\\n` +
+      `Halo ${seller.username ? '@' + seller.username : 'Reseller'}!\\n` +
+      `Masa aktif reseller kamu akan berakhir pada:\\n<b>${expiryLabel}</b>\\n\\n` +
+      'Mau lanjut menjadi reseller? Tekan tombol di bawah untuk mengirim permintaan perpanjangan ke owner.';
+    const sent = await tg('sendMessage', {
+      chat_id: seller.user_id,
+      text,
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [[{ text: '🔁 Minta Perpanjangan', callback_data: 'renew_seller_request' }]] },
+    });
+    if (sent?.ok) {
+      await sb().from('bot_sellers').update({ [column]: new Date().toISOString() }).eq('user_id', seller.user_id);
+    } else {
+      console.error('Seller renewal reminder failed:', seller.user_id, sent?.description ?? sent);
+    }
+  }
+}
+
+
 async function runAnnounce(): Promise<{ ok: boolean; skipped?: string; sent?: boolean; edited?: boolean }> {
   const { data: s } = await sb().from('bot_settings').select('*').eq('id', 1).maybeSingle();
+  await sendSellerRenewalReminders().catch((error) => console.error('Seller renewal reminders failed:', error));
   if (!s) return { ok: false, skipped: 'no settings' };
 
   // Laporan harian + backup akun dikirim tiap 00:00 WIB apa pun modenya
