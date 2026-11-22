@@ -2,7 +2,6 @@ name: Update Telegram Bot Profile
 
 on:
   schedule:
-    # Update bio setiap jam
     - cron: "0 * * * *"
   workflow_dispatch:
 
@@ -18,19 +17,43 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Update bot short description
+      - name: Update Telegram bot short description
         env:
-          PROFILE_AUTH_SECRET: ${{ secrets.CONTROL_PANEL_SECRET }}
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          BOT_STARTED_AT: ${{ vars.BOT_STARTED_AT }}
+        shell: bash
         run: |
-          if [ -z "$PROFILE_AUTH_SECRET" ]; then
-            echo "::error::Missing GitHub repository secret CONTROL_PANEL_SECRET (must match Lovable's existing secret)."
+          set -euo pipefail
+
+          if [[ -z "${BOT_TOKEN:-}" ]]; then
+            echo "::error::GitHub repository secret TELEGRAM_BOT_TOKEN belum diatur."
             exit 1
           fi
-          curl --fail --show-error --silent \
+
+          if [[ -z "${BOT_STARTED_AT:-}" ]]; then
+            echo "::error::GitHub repository variable BOT_STARTED_AT belum diatur (format ISO, contoh 2026-11-22T00:00:00Z)."
+            exit 1
+          fi
+
+          START_SECONDS=$(date -u -d "$BOT_STARTED_AT" +%s)
+          NOW_SECONDS=$(date -u +%s)
+          if (( START_SECONDS > NOW_SECONDS )); then
+            echo "::error::BOT_STARTED_AT tidak boleh berada di masa depan."
+            exit 1
+          fi
+
+          HOURS=$(( (NOW_SECONDS - START_SECONDS) / 3600 ))
+          DESCRIPTION="⚡ Online • Runtime: ${HOURS} Jam • Owner: @jeperiy"
+
+          RESPONSE=$(curl --fail --silent --show-error --max-time 30 \
             --request POST \
-            --header "Authorization: Bearer $PROFILE_AUTH_SECRET" \
-            --output "$RUNNER_TEMP/profile-response.json" \
-            --max-time 60 \
-            "https://tele-friend-runner.lovable.app/api/public/telegram/profile"
-          jq -e '.ok == true' "$RUNNER_TEMP/profile-response.json" > /dev/null
-          echo "Bot profile update completed."
+            --data-urlencode "short_description=$DESCRIPTION" \
+            "https://api.telegram.org/bot${BOT_TOKEN}/setMyShortDescription")
+
+          if [[ "$(jq -r '.ok // false' <<< "$RESPONSE")" != "true" ]]; then
+            echo "::error::Telegram menolak pembaruan short description."
+            jq -c '{ok, description: .description}' <<< "$RESPONSE"
+            exit 1
+          fi
+
+          echo "Bio bot berhasil diperbarui: $DESCRIPTION"
