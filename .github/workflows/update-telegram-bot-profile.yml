@@ -19,9 +19,18 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Update bot short description
+        env:
+          PROFILE_AUTH_SECRET: ${{ secrets.CONTROL_PANEL_SECRET }}
         run: |
+          if [ -z "$PROFILE_AUTH_SECRET" ]; then
+            echo "::error::Missing GitHub repository secret CONTROL_PANEL_SECRET (must match Lovable's existing secret)."
+            exit 1
+          fi
           curl --fail --show-error --silent \
-            --retry 2 --retry-delay 10 --retry-all-errors \
+            --request POST \
+            --header "Authorization: Bearer $PROFILE_AUTH_SECRET" \
+            --output "$RUNNER_TEMP/profile-response.json" \
             --max-time 60 \
             "https://tele-friend-runner.lovable.app/api/public/telegram/profile"
+          jq -e '.ok == true' "$RUNNER_TEMP/profile-response.json" > /dev/null
           echo "Bot profile update completed."

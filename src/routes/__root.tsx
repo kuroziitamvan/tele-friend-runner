@@ -78,18 +78,25 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Bot Connect enables running Telegram bots with secure token management." },
+      { title: "Kurozi Bot Control Center" },
+      {
+        name: "description",
+        content: "Bot Connect enables running Telegram bots with secure token management.",
+      },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Bot Connect enables running Telegram bots with secure token management." },
+      { property: "og:title", content: "Kurozi Bot Control Center" },
+      {
+        property: "og:description",
+        content: "Bot Connect enables running Telegram bots with secure token management.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
-      { name: "twitter:title", content: "Lovable App" },
-      { name: "twitter:description", content: "Bot Connect enables running Telegram bots with secure token management." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/8bb852a7-168d-4764-9ffa-9c3db7bd5f1c/id-preview-476b5e91--06398d38-4f99-4db0-b4d4-c3443465f87c.lovable.app-1783765823712.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/8bb852a7-168d-4764-9ffa-9c3db7bd5f1c/id-preview-476b5e91--06398d38-4f99-4db0-b4d4-c3443465f87c.lovable.app-1783765823712.png" },
+      { name: "twitter:title", content: "Kurozi Bot Control Center" },
+      {
+        name: "twitter:description",
+        content: "Bot Connect enables running Telegram bots with secure token management.",
+      },
     ],
     links: [
       {

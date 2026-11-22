@@ -8,3 +8,7 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Profile updates use the generated current-project admin client after bearer authentication, never legacy database aliases; stale external DNS must not break the updater.
+- Keep profile runtime in bot_settings.bot_started_at and the hourly trigger separate from daily announcements; deployment must not reset persisted runtime.
+- Profile errors expose only fixed stage codes, never raw fetch errors, because Telegram URLs contain credentials.

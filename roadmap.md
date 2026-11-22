@@ -1,4 +1,5 @@
 # Kurozi Bot Control Center
+- [x] Fix profile updater database lookup, secure hourly trigger, and verify real Telegram readback (local verified; production awaits publish and GitHub secret configuration).
 - [ ] Inspect existing bot and authorization.
 - [ ] Persist privacy-safe telemetry, warnings, heartbeats and action audits.
 - [ ] Implement authenticated dashboard and real runner adapter.
