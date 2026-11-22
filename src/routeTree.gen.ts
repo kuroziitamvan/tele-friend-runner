@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiPublicGiftSpinRouteImport } from './routes/api/public/gift-spin'
 import { Route as ApiPublicTelegramAnnounceRouteImport } from './routes/api/public/telegram/announce'
+import { Route as ApiPublicTelegramProfileRouteImport } from './routes/api/public/telegram/profile'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -30,6 +31,12 @@ const ApiPublicTelegramAnnounceRoute =
     path: '/api/public/telegram/announce',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicTelegramProfileRoute =
+  ApiPublicTelegramProfileRouteImport.update({
+    id: '/api/public/telegram/profile',
+    path: '/api/public/telegram/profile',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicTelegramWebhookRoute =
   ApiPublicTelegramWebhookRouteImport.update({
     id: '/api/public/telegram/webhook',
@@ -41,12 +48,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/public/gift-spin': typeof ApiPublicGiftSpinRoute
   '/api/public/telegram/announce': typeof ApiPublicTelegramAnnounceRoute
+  '/api/public/telegram/profile': typeof ApiPublicTelegramProfileRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/public/gift-spin': typeof ApiPublicGiftSpinRoute
   '/api/public/telegram/announce': typeof ApiPublicTelegramAnnounceRoute
+  '/api/public/telegram/profile': typeof ApiPublicTelegramProfileRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesById {
@@ -54,6 +63,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/api/public/gift-spin': typeof ApiPublicGiftSpinRoute
   '/api/public/telegram/announce': typeof ApiPublicTelegramAnnounceRoute
+  '/api/public/telegram/profile': typeof ApiPublicTelegramProfileRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRouteTypes {
@@ -62,18 +72,21 @@ export interface FileRouteTypes {
     | '/'
     | '/api/public/gift-spin'
     | '/api/public/telegram/announce'
+    | '/api/public/telegram/profile'
     | '/api/public/telegram/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/api/public/gift-spin'
     | '/api/public/telegram/announce'
+    | '/api/public/telegram/profile'
     | '/api/public/telegram/webhook'
   id:
     | '__root__'
     | '/'
     | '/api/public/gift-spin'
     | '/api/public/telegram/announce'
+    | '/api/public/telegram/profile'
     | '/api/public/telegram/webhook'
   fileRoutesById: FileRoutesById
 }
@@ -81,6 +94,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiPublicGiftSpinRoute: typeof ApiPublicGiftSpinRoute
   ApiPublicTelegramAnnounceRoute: typeof ApiPublicTelegramAnnounceRoute
+  ApiPublicTelegramProfileRoute: typeof ApiPublicTelegramProfileRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
 }
 
@@ -107,6 +121,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicTelegramAnnounceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/telegram/profile': {
+      id: '/api/public/telegram/profile'
+      path: '/api/public/telegram/profile'
+      fullPath: '/api/public/telegram/profile'
+      preLoaderRoute: typeof ApiPublicTelegramProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/telegram/webhook': {
       id: '/api/public/telegram/webhook'
       path: '/api/public/telegram/webhook'
@@ -121,6 +142,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiPublicGiftSpinRoute: ApiPublicGiftSpinRoute,
   ApiPublicTelegramAnnounceRoute: ApiPublicTelegramAnnounceRoute,
+  ApiPublicTelegramProfileRoute: ApiPublicTelegramProfileRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
 }
 export const routeTree = rootRouteImport
