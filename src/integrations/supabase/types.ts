@@ -112,6 +112,8 @@ export type Database = {
       }
       bot_settings: {
         Row: {
+          bot_bio_updated_at: string | null
+          bot_started_at: string
           free_accounts_max: number
           free_accounts_min: number
           free_channel: string
@@ -125,6 +127,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          bot_bio_updated_at?: string | null
+          bot_started_at?: string
           free_accounts_max?: number
           free_accounts_min?: number
           free_channel?: string
@@ -138,6 +142,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          bot_bio_updated_at?: string | null
+          bot_started_at?: string
           free_accounts_max?: number
           free_accounts_min?: number
           free_channel?: string
