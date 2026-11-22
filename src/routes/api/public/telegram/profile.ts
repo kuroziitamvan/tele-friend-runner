@@ -4,6 +4,12 @@ import { createClient } from '@supabase/supabase-js';
 const GATEWAY_URL = 'https://connector-gateway.lovable.dev/telegram';
 const OWNER = '@jeperiy';
 
+function errorDetails(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'string') return error;
+  try { return JSON.stringify(error); } catch { return String(error); }
+}
+
 let _sb: any = null;
 function sb(): any {
   if (!process.env.TELEFRIEND_SUPABASE_URL) throw new Error('Env TELEFRIEND_SUPABASE_URL belum disetel');
@@ -80,7 +86,7 @@ export const Route = createFileRoute('/api/public/telegram/profile')({
           return Response.json(await updateBotProfile());
         } catch (error) {
           console.error('Bot profile updater failed:', error);
-          return Response.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, { status: 500 });
+          return Response.json({ ok: false, error: errorDetails(error) }, { status: 500 });
         }
       },
       POST: async () => {
@@ -88,7 +94,7 @@ export const Route = createFileRoute('/api/public/telegram/profile')({
           return Response.json(await updateBotProfile());
         } catch (error) {
           console.error('Bot profile updater failed:', error);
-          return Response.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, { status: 500 });
+          return Response.json({ ok: false, error: errorDetails(error) }, { status: 500 });
         }
       },
     },
