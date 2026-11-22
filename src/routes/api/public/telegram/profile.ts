@@ -1,9 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { createClient } from '@supabase/supabase-js';
 
-const GATEWAY_URL = 'https://connector-gateway.lovable.dev/telegram';
 const OWNER = '@jeperiy';
-
 function errorDetails(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === 'string') return error;
@@ -48,16 +46,12 @@ async function updateBotProfile() {
   const runtimeHours = Math.max(0, Math.floor((Date.now() - startedAt) / 3600000));
   const description = `⚡ Online • Runtime: ${runtimeHours} Jam • Owner: ${OWNER}`;
 
-  if (!process.env.LOVABLE_API_KEY) throw new Error('Env LOVABLE_API_KEY belum disetel');
-  if (!process.env.TELEGRAM_API_KEY) throw new Error('Env TELEGRAM_API_KEY belum disetel');
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN_BYJEPri || process.env.BOT_TOKEN;
+  if (!botToken) throw new Error('Bot token belum ditemukan. Atur secret TELEGRAM_BOT_TOKEN di Lovable.');
 
-  const response = await fetch(`${GATEWAY_URL}/setMyShortDescription`, {
+  const response = await fetch(`https://api.telegram.org/bot${botToken}/setMyShortDescription`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${process.env.LOVABLE_API_KEY}`,
-      'X-Connection-Api-Key': process.env.TELEGRAM_API_KEY!,
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ short_description: description }),
   });
   const raw = await response.text();
@@ -66,7 +60,7 @@ async function updateBotProfile() {
 
   if (!response.ok || result?.ok !== true) {
     console.error('Telegram setMyShortDescription failed:', response.status, result);
-    return { ok: false, error: result?.description ?? `HTTP ${response.status}` };
+    return { ok: false, error: result?.description ?? result?.error_code ?? `HTTP ${response.status}` };
   }
 
   const { error: updateError } = await sb()
