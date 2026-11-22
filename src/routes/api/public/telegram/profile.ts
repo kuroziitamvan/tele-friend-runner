@@ -75,7 +75,7 @@ export const Route = createFileRoute('/api/public/telegram/profile')({
           return Response.json(await updateBotProfile());
         } catch (error) {
           console.error('Bot profile updater failed:', error);
-          return Response.json({ ok: false, error: 'Gagal memperbarui profil bot' }, { status: 500 });
+          return Response.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, { status: 500 });
         }
       },
       POST: async () => {
