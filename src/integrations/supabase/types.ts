@@ -550,6 +550,21 @@ export type Database = {
         }
         Relationships: []
       }
+      telegram_bot_runtime: {
+        Row: {
+          id: number
+          started_at: string
+        }
+        Insert: {
+          id: number
+          started_at?: string
+        }
+        Update: {
+          id?: number
+          started_at?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           role: string
