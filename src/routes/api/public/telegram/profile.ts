@@ -6,6 +6,8 @@ const OWNER = '@jeperiy';
 
 let _sb: any = null;
 function sb(): any {
+  if (!process.env.TELEFRIEND_SUPABASE_URL) throw new Error('Env TELEFRIEND_SUPABASE_URL belum disetel');
+  if (!process.env.TELEFRIEND_SUPABASE_SERVICE_ROLE_KEY) throw new Error('Env TELEFRIEND_SUPABASE_SERVICE_ROLE_KEY belum disetel');
   if (!_sb) {
     _sb = createClient(
       process.env.TELEFRIEND_SUPABASE_URL!,
@@ -39,6 +41,9 @@ async function updateBotProfile() {
   const startedAt = new Date(settings.bot_started_at).getTime();
   const runtimeHours = Math.max(0, Math.floor((Date.now() - startedAt) / 3600000));
   const description = `⚡ Online • Runtime: ${runtimeHours} Jam • Owner: ${OWNER}`;
+
+  if (!process.env.LOVABLE_API_KEY) throw new Error('Env LOVABLE_API_KEY belum disetel');
+  if (!process.env.TELEGRAM_API_KEY) throw new Error('Env TELEGRAM_API_KEY belum disetel');
 
   const response = await fetch(`${GATEWAY_URL}/setMyShortDescription`, {
     method: 'POST',
@@ -83,7 +88,7 @@ export const Route = createFileRoute('/api/public/telegram/profile')({
           return Response.json(await updateBotProfile());
         } catch (error) {
           console.error('Bot profile updater failed:', error);
-          return Response.json({ ok: false, error: 'Gagal memperbarui profil bot' }, { status: 500 });
+          return Response.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, { status: 500 });
         }
       },
     },
