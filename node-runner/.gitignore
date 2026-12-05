@@ -1,0 +1,4 @@
+.env
+.telegram-poll-offset
+.telegram-poll-offset.*.tmp
+node_modules/
