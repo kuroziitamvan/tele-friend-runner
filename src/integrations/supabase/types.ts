@@ -24,6 +24,7 @@ export type Database = {
           sent_to_chat_id: number | null
           sent_to_username: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -51,6 +52,7 @@ export type Database = {
           id: number
           owner_id: number
         }
+        ComputedFields: never
         Insert: {
           command: string
           created_at?: string
@@ -70,6 +72,7 @@ export type Database = {
           added_at: string
           user_id: number
         }
+        ComputedFields: never
         Insert: {
           added_at?: string
           user_id: number
@@ -90,6 +93,7 @@ export type Database = {
           user_id: number
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           added_at?: string
           added_by?: number | null
@@ -126,6 +130,7 @@ export type Database = {
           mode: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bot_bio_updated_at?: string | null
           bot_started_at?: string
@@ -165,6 +170,7 @@ export type Database = {
           first_name: string | null
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           chat_id: number
           created_at?: string
@@ -189,6 +195,7 @@ export type Database = {
           outcome: string
           response: Json | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor: string
@@ -220,6 +227,7 @@ export type Database = {
           user_id: number | null
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           chat_id: number
           chat_type: string
@@ -247,6 +255,7 @@ export type Database = {
           day: string
           messages: number
         }
+        ComputedFields: never
         Insert: {
           day: string
           messages?: number
@@ -260,15 +269,16 @@ export type Database = {
       control_events: {
         Row: {
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: number
           level: string
           message: string
           source: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: never
           level: string
           message: string
@@ -276,7 +286,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: never
           level?: string
           message?: string
@@ -294,6 +304,7 @@ export type Database = {
           state: string
           uptime_seconds: number | null
         }
+        ComputedFields: never
         Insert: {
           cpu_percent?: number | null
           id?: never
@@ -319,6 +330,7 @@ export type Database = {
           id: number
           polling_seconds: number
         }
+        ComputedFields: never
         Insert: {
           id: number
           polling_seconds?: number
@@ -334,6 +346,7 @@ export type Database = {
           created_at: string
           update_id: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           update_id: number
@@ -353,6 +366,7 @@ export type Database = {
           user_id: number
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           display_name?: string | null
           first_seen?: string
@@ -382,6 +396,7 @@ export type Database = {
           message: string
           resolved_at: string | null
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string | null
           acknowledged_by?: string | null
@@ -412,6 +427,7 @@ export type Database = {
           user_id: number
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           accounts_given: number
           claimed_at?: string
@@ -438,6 +454,7 @@ export type Database = {
           user_id: number
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           accounts_to_give: number
           code: string
@@ -465,6 +482,7 @@ export type Database = {
           ip_hash: string
           prize: string
         }
+        ComputedFields: never
         Insert: {
           claimed_at?: string
           device_id: string
@@ -492,6 +510,7 @@ export type Database = {
           claimed_at: string | null
           prize: string
         }
+        ComputedFields: never
         Insert: {
           claimed_at?: string | null
           prize: string
@@ -513,6 +532,7 @@ export type Database = {
           seller_id: number
           seller_username: string | null
         }
+        ComputedFields: never
         Insert: {
           already_used: number
           attempted: number
@@ -542,6 +562,7 @@ export type Database = {
           updated_at: string
           usage_date: string
         }
+        ComputedFields: never
         Insert: {
           count?: number
           seller_id: number
@@ -561,6 +582,7 @@ export type Database = {
           id: number
           started_at: string
         }
+        ComputedFields: never
         Insert: {
           id: number
           started_at?: string
@@ -576,6 +598,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           role: string
           user_id: string
@@ -599,8 +622,8 @@ export type Database = {
         Args: { p_action: string; p_actor: string }
         Returns: string
       }
-      control_is_admin: { Args: never; Returns: boolean }
-      control_prune: { Args: never; Returns: undefined }
+      control_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      control_prune: { Args: Record<PropertyKey, never>; Returns: undefined }
       control_record_update: {
         Args: {
           p_chat_id: number
