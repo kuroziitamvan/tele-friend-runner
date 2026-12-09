@@ -1086,11 +1086,11 @@ async function handleUpdate(update: any) {
   await announceOnlineIfNewDay(settings).catch(() => {});
   const owner = await isOwner(userId);
   const seller = owner || (await isSeller(userId));
-  if (/^\/start(?:@\w+)?(?:\s|$)/i.test(text.trim())) {
-    await syncTelegramCommands(userId, owner, seller).catch((error) => {
-      console.error('Failed to sync Telegram slash commands:', error);
-    });
-  }
+  // Perbarui menu command untuk chat ini pada setiap interaksi,
+  // sehingga perubahan role/menu tidak menunggu user mengetik /start.
+  await syncTelegramCommands(userId, owner, seller).catch((error) => {
+    console.error('Failed to sync Telegram slash commands:', error);
+  });
 
   if (settings.mode === 'maintenance' && !owner) {
     await sendMessage(chatId, '🛠️ <b>BOT SEDANG MAINTENANCE</b>\\n\\nKami sedang melakukan pemeliharaan sistem. Semua layanan pengambilan akun sementara dihentikan. Silakan coba lagi nanti.\\n\\nTerima kasih atas pengertiannya.');
