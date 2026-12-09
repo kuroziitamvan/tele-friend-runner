@@ -671,7 +671,7 @@ function menuOwner() {
     `<b>🛒 Seller & Owner</b>\n<blockquote expandable>` +
     `/kirimakun (jumlah) (@user) — kirim akun ke user lain\n/listfitur — lihat menu ini</blockquote>\n` +
     `<b>⚙️ Pengaturan</b>\n<blockquote expandable>` +
-    `/mode free | maintenance — ganti mode\n/setfree channel=@x min=2 max=4 limit=12\n/setcara &lt;teks&gt; — teks cara pakai\n/histfree [today|N|all] — histori klaim free</blockquote>\n` +
+    `/mode online | maintenance — ganti mode\n/setfree channel=@x min=2 max=4 limit=12\n/setcara &lt;teks&gt; — teks cara pakai\n/histfree [today|N|all] — histori klaim free</blockquote>\n` +
     `<b>📦 Stok & Akun</b>\n<blockquote expandable>` +
     `/addakun — tambah akun (teks / file .txt)\n/listakun — cek stok\n/cek [email] — cek email aktif (buang yang mati)\n/backup — file txt sisa akun</blockquote>\n` +
     `<b>🧑‍💼 Seller</b>\n<blockquote expandable>` +
@@ -699,7 +699,7 @@ function menuSellerKb() {
 }
 function menuUserFree(s: BotSettings) {
   return (
-    `╭─── 🎁 <b>MODE FREE AKTIF</b> ───╮\n\n` +
+    `╭─── 🎁 <b>MODE ONLINE AKTIF</b> ───╮\n\n` +
     `Klaim <b>${s.free_accounts_min}-${s.free_accounts_max} akun</b> Alight Motion gratis!\n\n` +
     `🎬 Cari preset: <code>/preset (link TikTok)</code>\n\n<blockquote><b>Syarat:</b> follow ${s.free_channel}\n<b>Kuota:</b> ${s.free_daily_limit} orang / hari\n<b>Reset:</b> 00:00 WIB</blockquote>`
   );
@@ -844,7 +844,7 @@ async function renderAnnounce(
     ? '🛠️ <b>Bot dalam MODE MAINTENANCE</b>'
     : habis
       ? '🚫 <b>Kuota FREE hari ini SUDAH HABIS</b>'
-      : '🟢 <b>Bot ONLINE — Mode FREE aktif</b>';
+      : '🟢 <b>Bot ONLINE — Mode ONLINE aktif</b>';
   const head = header ?? auto;
   const body = settings.mode !== 'free'
     ? `Bot sedang dalam pemeliharaan. Fitur klaim akun sementara tidak tersedia.`
@@ -916,7 +916,7 @@ export async function announceOnline(
     (opts.reason === 'restart'
       ? '🔄 <b>Bot dinyalakan ulang — Mode FREE aktif</b>'
       : opts.reason === 'mode'
-        ? '🟢 <b>Mode FREE baru saja DIAKTIFKAN</b>'
+        ? '🟢 <b>Mode ONLINE baru saja DIAKTIFKAN</b>'
         : opts.reason === 'limit'
           ? '➕ <b>Kuota FREE ditambah oleh owner</b>'
           : '🟢 <b>Bot ONLINE — Mode FREE aktif</b>');
@@ -1428,18 +1428,19 @@ async function handleUpdate(update: any) {
     if (!owner) return;
     const args = stripCommand(text).split(/\s+/).filter(Boolean);
     if (args.length === 0) {
-      await sendMessage(chatId, `⚙️ Mode aktif: <b>${settings.mode.toUpperCase()}</b>\n\nGanti: <code>/mode free</code> atau <code>/mode maintenance</code>`);
+      await sendMessage(chatId, `⚙️ Mode aktif: <b>${settings.mode === 'free' ? 'ONLINE' : 'MAINTENANCE'}</b>\n\nGanti: <code>/mode online</code> atau <code>/mode maintenance</code>`);
       return;
     }
     const target = args[0].toLowerCase();
-    if (target !== 'free' && target !== 'maintenance') {
-      await sendMessage(chatId, '⚠️ Mode harus <code>free</code> atau <code>maintenance</code>.');
+    if (target !== 'online' && target !== 'maintenance') {
+      await sendMessage(chatId, '⚠️ Mode harus <code>online</code> atau <code>maintenance</code>.');
       return;
     }
-    const { error } = await updateSettings({ mode: target });
+    const internalMode = target === 'online' ? 'free' : 'maintenance';
+    const { error } = await updateSettings({ mode: internalMode });
     if (error) { await sendMessage(chatId, `❌ ${error}`); return; }
     await sendMessage(chatId, `✅ Mode diubah ke <b>${target.toUpperCase()}</b>.`);
-    if (target === 'free') {
+    if (target === 'online') {
       const s2 = await getSettings();
       await announceOnline(s2, { reason: 'mode' }).catch(() => {});
     }
