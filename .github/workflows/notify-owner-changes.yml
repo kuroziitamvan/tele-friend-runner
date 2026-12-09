@@ -1,0 +1,94 @@
+name: Notify Owner on Bot Updates
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  notify-owner:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send change log to Telegram owner
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OWNER_CHAT_ID: "6366171269"
+          COMMITS_JSON: ${{ toJson(github.event.commits) }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          COMPARE_URL: ${{ github.event.compare }}
+        run: |
+          python - <<'PY'
+          import html
+          import json
+          import os
+          import urllib.request
+          import urllib.error
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          if not token:
+              raise SystemExit("Missing GitHub Actions secret: TELEGRAM_BOT_TOKEN")
+
+          commits = json.loads(os.environ.get("COMMITS_JSON", "[]") or "[]")
+          lines = [
+              "🛠️ <b>LOG PEMBARUAN BOT</b>",
+              f"📦 Repo: <code>{html.escape(os.environ.get('REPOSITORY', ''))}</code>",
+              f"🌿 Branch: <code>{html.escape(os.environ.get('BRANCH', 'main'))}</code>",
+              f"👤 Oleh: <b>{html.escape(os.environ.get('ACTOR', 'unknown'))}</b>",
+              ""
+          ]
+
+          if not commits:
+              lines.append("Ada push baru, tetapi rincian commit tidak tersedia.")
+          for commit in commits:
+              message = html.escape((commit.get("message") or "Tanpa pesan commit").splitlines()[0])
+              short_sha = html.escape((commit.get("id") or "")[:7])
+              lines.append(f"📝 <b>{message}</b> <code>{short_sha}</code>")
+              for key, label, emoji in (
+                  ("added", "Ditambahkan", "🟢"),
+                  ("modified", "Diubah", "🟡"),
+                  ("removed", "Dihapus", "🔴"),
+              ):
+                  files = commit.get(key) or []
+                  if files:
+                      lines.append(f"{emoji} <b>{label}:</b>")
+                      lines.extend("  • <code>" + html.escape(path) + "</code>" for path in files[:15])
+                      if len(files) > 15:
+                          lines.append(f"  • dan {len(files) - 15} file lainnya")
+              lines.append("")
+
+          compare = os.environ.get("COMPARE_URL", "").strip()
+          if compare:
+              lines.append(f'🔗 <a href="{html.escape(compare, quote=True)}">Lihat perubahan</a>')
+
+          message = "\n".join(lines)
+          if len(message) > 3900:
+              message = message[:3850] + "\n… (daftar file dipotong)"
+
+          payload = json.dumps({
+              "chat_id": os.environ["OWNER_CHAT_ID"],
+              "text": message,
+              "parse_mode": "HTML",
+              "disable_web_page_preview": True,
+          }).encode()
+
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  result = json.loads(response.read().decode())
+                  if not result.get("ok"):
+                      raise SystemExit("Telegram API returned ok=false: " + str(result))
+                  print("Owner notification sent.")
+          except urllib.error.HTTPError as error:
+              detail = error.read().decode(errors="replace")
+              raise SystemExit(f"Telegram API HTTP {error.code}: {detail}")
+          PY
