@@ -165,6 +165,75 @@ function stripCommand(text: string): string {
   return text.replace(/^\/\S+\s*/, '').trim();
 }
 
+let broadcastInProgress = false;
+
+async function broadcastToUsers(ownerChatId: number, message: string): Promise<void> {
+  if (broadcastInProgress) {
+    await sendMessage(ownerChatId, '⏳ Broadcast lain masih berjalan. Tunggu sampai selesai.');
+    return;
+  }
+
+  broadcastInProgress = true;
+  try {
+    let offset = 0;
+    let total = 0;
+    let sent = 0;
+    let failed = 0;
+    const pageSize = 500;
+
+    while (true) {
+      const { data, error } = await sb()
+        .from('bot_users')
+        .select('chat_id')
+        .gt('chat_id', 0)
+        .order('chat_id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+
+      if (error) {
+        await sendMessage(ownerChatId, '❌ Gagal mengambil daftar penerima broadcast dari database.');
+        console.error('Broadcast recipient lookup failed:', error.message);
+        return;
+      }
+
+      const recipients = (data ?? []) as Array<{ chat_id: number }>;
+      total += recipients.filter((row) => Number(row.chat_id) !== ownerChatId).length;
+
+      for (const recipient of recipients) {
+        const targetId = Number(recipient.chat_id);
+        if (!Number.isSafeInteger(targetId) || targetId <= 0 || targetId === ownerChatId) continue;
+
+        try {
+          const result = await rawTg('sendMessage', {
+            chat_id: targetId,
+            text: '📢 Pesan dari owner:\n\n' + message,
+          });
+          if (result?.ok === true) sent += 1;
+          else failed += 1;
+
+          const retryAfter = Number(result?.parameters?.retry_after);
+          if (retryAfter > 0) {
+            await new Promise((resolve) => setTimeout(resolve, Math.min(retryAfter, 30) * 1000));
+          }
+        } catch {
+          failed += 1;
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+
+      if (recipients.length < pageSize) break;
+      offset += pageSize;
+    }
+
+    await sendMessage(
+      ownerChatId,
+      '✅ <b>Broadcast selesai</b>\n\n👥 Total penerima: <b>' + total + '</b>\n📨 Berhasil: <b>' + sent + '</b>\n❌ Gagal: <b>' + failed + '</b>',
+    );
+  } finally {
+    broadcastInProgress = false;
+  }
+}
+
 // ===== Cari preset AM di komentar TikTok =====
 async function resolveTiktokId(link: string): Promise<string | null> {
   const direct = link.match(/\/video\/(\d{8,})/) ?? link.match(/[?&]item_id=(\d{8,})/);
@@ -1115,6 +1184,33 @@ async function handleUpdate(update: any) {
     await sb().from('bot_admin_audit_logs').insert({ owner_id: userId, command: text.slice(0, 500) })
       .then(({ error }: any) => { if (error) console.error('Admin audit log failed:', error.message); })
       .catch((error: unknown) => console.error('Admin audit log failed:', error));
+  }
+
+  // ==== Owner-only: /bc <pesan> ====
+  if (cmd === '/bc') {
+    if (!owner) {
+      await sendMessage(chatId, '⛔ Perintah ini khusus owner.');
+      return;
+    }
+    if (msg.chat.type !== 'private') {
+      await sendMessage(chatId, '⚠️ Jalankan /bc melalui chat pribadi bot.');
+      return;
+    }
+    const broadcastText = stripCommand(text);
+    if (!broadcastText) {
+      await sendMessage(
+        chatId,
+        '📢 <b>Broadcast Owner</b>\n\nFormat: <code>/bc isi pesan</code>\nContoh: <code>/bc Halo! Ada informasi terbaru dari bot.</code>\n\nPesan dikirim ke semua pengguna yang pernah membuka bot, melalui chat pribadi.',
+      );
+      return;
+    }
+    if (broadcastText.length > 4000) {
+      await sendMessage(chatId, '⚠️ Pesan terlalu panjang. Maksimal 4.000 karakter.');
+      return;
+    }
+    await sendMessage(chatId, '⏳ Broadcast dimulai. Hasil pengiriman akan dikirim setelah selesai.');
+    await broadcastToUsers(chatId, broadcastText);
+    return;
   }
 
   if (cmd === '/start') {
