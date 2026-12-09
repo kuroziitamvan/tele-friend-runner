@@ -69,6 +69,46 @@ async function sendPhoto(chatId: number, photo: string, caption: string, extra: 
 
 // Owner utama di-hardcode di kode (tidak tergantung database)
 const OWNER_IDS: number[] = [6366171269];
+const USER_COMMANDS = [
+  { command: 'start', description: 'Buka menu utama bot' },
+  { command: 'free', description: 'Klaim akun gratis' },
+  { command: 'preset', description: 'Cari preset dari link TikTok' },
+  { command: 'cara', description: 'Cara menggunakan akun' },
+];
+const SELLER_COMMANDS = [
+  ...USER_COMMANDS,
+  { command: 'akun', description: 'Ambil akun reseller' },
+];
+const OWNER_COMMANDS = [
+  ...USER_COMMANDS,
+  { command: 'akun', description: 'Ambil akun reseller' },
+  { command: 'listfitur', description: 'Lihat daftar fitur owner' },
+  { command: 'mode', description: 'Atur mode bot' },
+  { command: 'setfree', description: 'Atur pengaturan mode free' },
+  { command: 'setcara', description: 'Ubah panduan penggunaan' },
+  { command: 'histfree', description: 'Lihat histori klaim free' },
+  { command: 'addakun', description: 'Tambah stok akun' },
+  { command: 'listakun', description: 'Lihat stok akun' },
+  { command: 'cek', description: 'Cek email akun' },
+  { command: 'backup', description: 'Kirim backup stok akun' },
+  { command: 'addseller', description: 'Tambah reseller' },
+  { command: 'removeseller', description: 'Hapus reseller' },
+  { command: 'listseller', description: 'Lihat daftar reseller' },
+  { command: 'kirimakun', description: 'Kirim akun ke pengguna' },
+];
+
+async function syncTelegramCommands(userId: number, owner: boolean, seller: boolean): Promise<void> {
+  const commands = owner ? OWNER_COMMANDS : seller ? SELLER_COMMANDS : USER_COMMANDS;
+  const result = await rawTg('setMyCommands', {
+    commands,
+    scope: { type: 'chat', chat_id: userId },
+    language_code: 'id',
+  });
+  if (!result?.ok) {
+    console.error('Telegram command menu update failed:', result?.description ?? result);
+  }
+}
+
 
 async function isOwner(userId: number): Promise<boolean> {
   if (OWNER_IDS.includes(userId)) return true;
@@ -1046,6 +1086,11 @@ async function handleUpdate(update: any) {
   await announceOnlineIfNewDay(settings).catch(() => {});
   const owner = await isOwner(userId);
   const seller = owner || (await isSeller(userId));
+  if (/^\/start(?:@\w+)?(?:\s|$)/i.test(text.trim())) {
+    await syncTelegramCommands(userId, owner, seller).catch((error) => {
+      console.error('Failed to sync Telegram slash commands:', error);
+    });
+  }
 
   if (settings.mode === 'maintenance' && !owner) {
     await sendMessage(chatId, '🛠️ <b>BOT SEDANG MAINTENANCE</b>\\n\\nKami sedang melakukan pemeliharaan sistem. Semua layanan pengambilan akun sementara dihentikan. Silakan coba lagi nanti.\\n\\nTerima kasih atas pengertiannya.');
