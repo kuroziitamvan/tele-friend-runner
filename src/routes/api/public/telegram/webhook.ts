@@ -167,7 +167,7 @@ function stripCommand(text: string): string {
 
 let broadcastInProgress = false;
 
-async function broadcastToUsers(ownerChatId: number, message: string): Promise<void> {
+async function broadcastToUsers(ownerChatId: number, message: string, sourceMessageId?: number): Promise<void> {
   if (broadcastInProgress) {
     await sendMessage(ownerChatId, '⏳ Broadcast lain masih berjalan. Tunggu sampai selesai.');
     return;
@@ -203,17 +203,14 @@ async function broadcastToUsers(ownerChatId: number, message: string): Promise<v
         if (!Number.isSafeInteger(targetId) || targetId <= 0 || targetId === ownerChatId) continue;
 
         try {
-          const result = await rawTg('sendMessage', {
-            chat_id: targetId,
-            text: '📢 Pesan dari owner:\n\n' + message,
-          });
+          const result = sourceMessageId
+            ? await rawTg('copyMessage', { chat_id: targetId, from_chat_id: ownerChatId, message_id: sourceMessageId })
+            : await rawTg('sendMessage', { chat_id: targetId, text: '📢 Pesan dari owner:\n\n' + message });
           if (result?.ok === true) sent += 1;
           else failed += 1;
 
           const retryAfter = Number(result?.parameters?.retry_after);
-          if (retryAfter > 0) {
-            await new Promise((resolve) => setTimeout(resolve, Math.min(retryAfter, 30) * 1000));
-          }
+          if (retryAfter > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(retryAfter, 30) * 1000));
         } catch {
           failed += 1;
         }
@@ -225,15 +222,11 @@ async function broadcastToUsers(ownerChatId: number, message: string): Promise<v
       offset += pageSize;
     }
 
-    await sendMessage(
-      ownerChatId,
-      '✅ <b>Broadcast selesai</b>\n\n👥 Total penerima: <b>' + total + '</b>\n📨 Berhasil: <b>' + sent + '</b>\n❌ Gagal: <b>' + failed + '</b>',
-    );
+    await sendMessage(ownerChatId, '✅ <b>Broadcast selesai</b>\n\n👥 Total penerima: <b>' + total + '</b>\n📨 Berhasil: <b>' + sent + '</b>\n❌ Gagal: <b>' + failed + '</b>');
   } finally {
     broadcastInProgress = false;
   }
 }
-
 // ===== Cari preset AM di komentar TikTok =====
 async function resolveTiktokId(link: string): Promise<string | null> {
   const direct = link.match(/\/video\/(\d{8,})/) ?? link.match(/[?&]item_id=(\d{8,})/);
@@ -1186,7 +1179,7 @@ async function handleUpdate(update: any) {
       .catch((error: unknown) => console.error('Admin audit log failed:', error));
   }
 
-  // ==== Owner-only: /bc <pesan> ====
+  // ==== Owner-only: /bc <pesan> atau reply pesan dengan /bc ====
   if (cmd === '/bc') {
     if (!owner) {
       await sendMessage(chatId, '⛔ Perintah ini khusus owner.');
@@ -1197,11 +1190,10 @@ async function handleUpdate(update: any) {
       return;
     }
     const broadcastText = stripCommand(text);
-    if (!broadcastText) {
-      await sendMessage(
-        chatId,
-        '📢 <b>Broadcast Owner</b>\n\nFormat: <code>/bc isi pesan</code>\nContoh: <code>/bc Halo! Ada informasi terbaru dari bot.</code>\n\nPesan dikirim ke semua pengguna yang pernah membuka bot, melalui chat pribadi.',
-      );
+    const repliedMessageId = Number(msg.reply_to_message?.message_id);
+    const hasReply = Number.isSafeInteger(repliedMessageId) && repliedMessageId > 0;
+    if (!broadcastText && !hasReply) {
+      await sendMessage(chatId, '📢 <b>Broadcast Owner</b>\n\n• <code>/bc isi pesan</code> untuk broadcast teks.\n• Reply pesan apa pun lalu ketik <code>/bc</code> untuk meneruskan salinannya ke semua pengguna.\n\nMendukung teks, foto, video, dokumen, dan media lain yang bisa disalin Telegram.');
       return;
     }
     if (broadcastText.length > 4000) {
@@ -1209,7 +1201,7 @@ async function handleUpdate(update: any) {
       return;
     }
     await sendMessage(chatId, '⏳ Broadcast dimulai. Hasil pengiriman akan dikirim setelah selesai.');
-    await broadcastToUsers(chatId, broadcastText);
+    await broadcastToUsers(chatId, broadcastText, hasReply ? repliedMessageId : undefined);
     return;
   }
 
