@@ -70,11 +70,12 @@ async function sendDailyReport(): Promise<void> {
 // Backup harian: file .txt sisa akun AM ke owner
 async function sendBackup(): Promise<void> {
   const OWNER_IDS = [6366171269];
-  const { data } = await sb()
+  const { data, error } = await sb()
     .from('am_accounts')
     .select('email, login_url')
     .is('sent_to_chat_id', null)
     .order('id', { ascending: true });
+  if (error) throw new Error(`Gagal mengambil data backup: ${error.message}`);
   const rows = (data ?? []) as Array<{ email: string; login_url: string }>;
   const stamp = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false });
   const body =
@@ -85,14 +86,18 @@ async function sendBackup(): Promise<void> {
     fd.append('chat_id', String(oid));
     fd.append('caption', `💾 Backup harian akun AM\n📦 Sisa stok: ${rows.length}\n⏱ ${stamp} WIB`);
     fd.append('document', new Blob([body], { type: 'text/plain' }), `backup-akun-am-${todayJakarta()}.txt`);
-    await fetch(`${GATEWAY_URL}/sendDocument`, {
+    const response = await fetch(`${GATEWAY_URL}/sendDocument`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${process.env.LOVABLE_API_KEY}`,
         'X-Connection-Api-Key': process.env.TELEGRAM_API_KEY!,
       },
       body: fd,
-    }).catch(() => {});
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result?.ok) {
+      throw new Error(`Telegram gagal mengirim backup ke owner ${oid}: ${result?.description ?? response.statusText}`);
+    }
   }
 }
 
@@ -153,8 +158,8 @@ async function runAnnounce(): Promise<{ ok: boolean; skipped?: string; sent?: bo
   if (!s) return { ok: false, skipped: 'no settings' };
 
   // Laporan harian + backup akun dikirim tiap 00:00 WIB apa pun modenya
-  await sendDailyReport().catch(() => {});
-  await sendBackup().catch(() => {});
+  await sendDailyReport().catch((error) => console.error('Daily report failed:', error));
+  await sendBackup();
 
   if (s.mode !== 'free') return { ok: true, skipped: 'mode is sale' };
 
@@ -217,8 +222,24 @@ async function runAnnounce(): Promise<{ ok: boolean; skipped?: string; sent?: bo
 export const Route = createFileRoute('/api/public/telegram/announce')({
   server: {
     handlers: {
-      POST: async () => Response.json(await runAnnounce()),
-      GET: async () => Response.json(await runAnnounce()),
+      POST: async () => {
+        try {
+          const result = await runAnnounce();
+          return Response.json(result, { status: result.ok ? 200 : 500 });
+        } catch (error) {
+          console.error('Daily Telegram announce/backup failed:', error);
+          return Response.json({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 });
+        }
+      },
+      GET: async () => {
+        try {
+          const result = await runAnnounce();
+          return Response.json(result, { status: result.ok ? 200 : 500 });
+        } catch (error) {
+          console.error('Daily Telegram announce/backup failed:', error);
+          return Response.json({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 });
+        }
+      },
     },
   },
 });
